@@ -1,13 +1,13 @@
 /* Grafici: il fiume del denaro (SVG + GSAP) e i grafici ECharts. */
 window.Charts = (() => {
   'use strict';
-  const C = { blue: '#184890', blueSoft: '#a9bedd', red: '#b8321f', redSoft: '#e3aba2', orange: '#f07818', orangeSoft: '#f8c49a', ink: '#0f1d38', ink2: '#4a5870', line: '#e1e6ef' };
+  const C = { blue: '#184890', blueSoft: '#a9bedd', red: '#b8321f', redSoft: '#e3aba2', orange: '#f07818', ink: '#0f1d38', ink2: '#4a5870', line: '#e1e6ef' };
   const FONT = 'Onest, "Segoe UI", system-ui, sans-serif';
   const motion = () => !!window.gsap && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* Fiume: a sinistra l'incassato, a destra dove finisce. Il passaggio da una live all'altra e' continuo. */
-  const NODES = [['profit', 'Ti resta', '#ffffff'], ['cost', 'Acquisti', C.orange], ['fee', 'Commissioni', '#8fc1ee'], ['exp', 'Spese', '#b7a5e8']];
+  const NODES = [['profit', 'Resta', '#ffffff'], ['cost', 'Lotti', C.orange], ['fee', 'Commissioni', '#8fc1ee'], ['exp', 'Spese', '#b7a5e8']];
   const FIELDS = ['gross', 'profit', 'cost', 'fee', 'exp'];
   let last = null; // resta tra una pagina e l'altra
   function flow(host, eur, onValue) {
@@ -70,7 +70,7 @@ window.Charts = (() => {
     return {
       set(t, delay = 0) {
         const to = Object.fromEntries(FIELDS.map(k => [k, t[k]]));
-        svg.setAttribute('aria-label', `Incassato ${eur(t.gross)}: merce ${eur(t.cost)}, commissioni ${eur(t.fee)}${t.exp ? `, spese ${eur(t.exp)}` : ''}, ${t.profit < 0 ? 'perdita' : 'resta'} ${eur(Math.abs(t.profit))}`);
+        svg.setAttribute('aria-label', `Incassato ${eur(t.gross)}: lotti ${eur(t.cost)}, commissioni ${eur(t.fee)}${t.exp ? `, spese ${eur(t.exp)}` : ''}, ${t.profit < 0 ? 'perdita' : 'resta'} ${eur(Math.abs(t.profit))}`);
         tween?.kill();
         if (!motion()) { cur = to; last = to; return draw(); }
         cur = last ? { ...last } : { gross: to.gross * .02, profit: Math.max(0, to.profit) * .02, cost: to.cost * .02, fee: to.fee * .02, exp: to.exp * .02 };
@@ -103,7 +103,7 @@ window.Charts = (() => {
   const axisText = { color: C.ink2, fontSize: 13, fontFamily: FONT };
   const zero = { silent: true, symbol: 'none', animation: false, label: { show: false }, lineStyle: { color: '#8b97ab', type: 'solid', width: 1 }, data: [{ yAxis: 0 }] };
 
-  /* Live per live: una barra con quello che resta, oppure due con comprato e venduto */
+  /* Quanto arriva a ogni live, con la media */
   function lives(host, { eur, eur0, onPick }) {
     const chart = mount(host);
     if (!chart) return () => {};
@@ -111,24 +111,39 @@ window.Charts = (() => {
     const inside = e => chart.containPixel('grid', [e.offsetX, e.offsetY]);
     chart.getZr().on('click', e => { if (days.length && inside(e)) { const d = days[chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX)]; if (d) onPick(d.id); } });
     chart.getZr().on('mousemove', e => chart.getZr().setCursorStyle(days.length && inside(e) ? 'pointer' : 'default'));
-    return (list, both) => {
+    return (list, avg) => {
       days = list;
-      const small = host.clientWidth < 520;
-      const label = { show: true, position: 'top', color: C.ink, fontFamily: FONT, fontSize: both ? (small ? 11 : 13) : 14, fontWeight: 600, formatter: p => eur0(p.value) };
-      const bar = (id, more) => ({ id, type: 'bar', barMaxWidth: both ? 40 : 46, barGap: '8%', barCategoryGap: both ? '22%' : '34%', label, ...more });
-      const round = up => up ? [8, 8, 0, 0] : [0, 0, 8, 8];
       host.setAttribute('role', 'img');
-      host.setAttribute('aria-label', 'Live per live: ' + list.map(d => `${d.label}, comprato ${eur(d.cost)}, venduto ${eur(d.gross)}, resta ${eur(d.value)}`).join('; '));
+      host.setAttribute('aria-label', `Arrivati per live, media ${eur(avg)}: ` + list.map(d => `${d.label} ${eur(d.value)}`).join(', '));
       chart.setOption({ ...base(), grid: { left: 4, right: 8, top: 30, bottom: 8, containLabel: true },
-        tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(24,72,144,.06)' } }, formatter: p => { const d = list[p[0].dataIndex]; return `<b>${d.label}: ${d.value < 0 ? 'persi' : 'restano'} ${eur(Math.abs(d.value))}</b><br>Comprato ${eur(d.cost)}<br>Venduto ${eur(d.gross)}, ${d.n} aste`; } },
-        xAxis: { type: 'category', data: list.map(d => d.label), axisLine: { show: false, onZero: false }, axisTick: { show: false }, axisLabel: { ...axisText, hideOverlap: true, margin: 14 } },
+        tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(24,72,144,.06)' } }, formatter: p => { const d = list[p[0].dataIndex]; return `<b>${d.label}: ${eur(d.value)}</b><br>Incassati ${eur(d.gross)}, ${d.n} aste<br>Commissioni ${eur(d.fee)}`; } },
+        xAxis: { type: 'category', data: list.map(d => d.label), axisLine: { lineStyle: { color: '#8b97ab' } }, axisTick: { show: false }, axisLabel: { ...axisText, hideOverlap: true, margin: 14 } },
         yAxis: { type: 'value', axisLabel: { show: false }, splitLine: { show: false } },
-        series: both
-          ? [bar('main', { markLine: zero, data: list.map(d => ({ value: d.cost, itemStyle: { color: d.on ? C.orange : C.orangeSoft, borderRadius: round(true) } })) }), bar('sold', { data: list.map(d => ({ value: d.gross, itemStyle: { color: d.on ? C.blue : C.blueSoft, borderRadius: round(true) } })) })]
-          : [bar('main', { markLine: zero, data: list.map(d => ({ value: d.value, label: { position: d.value < 0 ? 'bottom' : 'top' }, itemStyle: { borderRadius: round(d.value >= 0), color: d.value < 0 ? (d.on ? C.red : C.redSoft) : (d.on ? C.blue : C.blueSoft) } })) })]
-      }, { replaceMerge: ['series'] });
+        series: [{ id: 'main', type: 'bar', barMaxWidth: 72, barCategoryGap: host.clientWidth < 520 ? '12%' : '26%',
+          markLine: { silent: true, symbol: 'none', lineStyle: { color: C.orange, type: 'dashed', width: 2 }, label: { show: false }, data: [{ yAxis: avg }] },
+          label: { show: true, position: 'insideBottom', distance: 10, fontFamily: FONT, fontSize: host.clientWidth < 520 ? 11 : 14, fontWeight: 600, formatter: p => eur0(p.value) },
+          data: list.map(d => ({ value: +d.value.toFixed(2), label: { color: d.on ? '#fff' : C.ink }, itemStyle: { borderRadius: [8, 8, 0, 0], color: d.on ? C.blue : C.blueSoft } })) }]
+      });
     };
   }
 
-  return { flow, lives, clear, motion, forget() { last = null; }, C };
+  /* Giro dei soldi: scende quando compra un lotto, sale quando una live lo ripaga */
+  function turn(host, { eur, eur0, day }) {
+    const chart = mount(host);
+    return moves => {
+      if (!chart) return;
+      host.setAttribute('role', 'img');
+      host.setAttribute('aria-label', moves.length ? `Parti da zero, punto piu' basso ${eur(Math.min(0, ...moves.map(m => m.total)))}, alla fine ${eur(moves.at(-1).total)}` : 'Nessun movimento');
+      const first = moves.length ? [[moves[0].date, 0]] : [];
+      chart.setOption({ ...base(), grid: { left: 4, right: 16, top: 16, bottom: 8, containLabel: true },
+        tooltip: { ...base().tooltip, trigger: 'item', formatter: p => { const m = moves[p.dataIndex - first.length]; return m ? `<b>${esc(m.what)}, ${day(m.date)}</b><br>${m.v < 0 ? 'Spesi' : 'Arrivati'} ${eur(Math.abs(m.v))}<br>Sei ${m.total < 0 ? 'sotto' : 'sopra'} di ${eur(Math.abs(m.total))}` : ''; } },
+        xAxis: { type: 'time', axisLine: { show: false, onZero: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { ...axisText, hideOverlap: true, margin: 14, formatter: v => new Date(v).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) } },
+        yAxis: { type: 'value', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...axisText, formatter: v => eur0(v) }, splitNumber: 4, splitLine: { lineStyle: { color: C.line } } },
+        series: [{ id: 'turn', type: 'line', step: 'end', symbol: 'circle', showAllSymbol: true, lineStyle: { color: C.ink2, width: 2 }, areaStyle: { color: C.blue, opacity: .08 }, markLine: zero,
+          data: [...first.map(value => ({ value, symbolSize: 0 })), ...moves.map(m => ({ value: [m.date, +m.total.toFixed(2)], symbolSize: m.v < 0 ? 9 : 15, itemStyle: { color: m.v < 0 ? C.orange : C.blue, borderColor: '#fff', borderWidth: 2 } }))] }]
+      });
+    };
+  }
+
+  return { flow, turn, lives, clear, motion, forget() { last = null; }, C };
 })();

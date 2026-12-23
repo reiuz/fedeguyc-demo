@@ -152,6 +152,7 @@ input::placeholder { color: var(--ink-2); }
 .chart { height: 340px; margin-top: var(--s4); }
 .key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--s3); }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 7px; }
+.key .dash { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--orange); vertical-align: middle; background: none; }
 .split { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s5); align-items: start; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s5); align-items: start; }
 .rows { margin-top: var(--s2); }
@@ -178,30 +179,36 @@ input::placeholder { color: var(--ink-2); }
 #rows { transition: opacity .2s; }
 #rows.stale { opacity: .5; }
 
-/* Acquisti: solo importi */
+/* Giri: comprato, venduto, avanzato, guadagno */
+.round { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 4fr); gap: var(--s3) var(--s5); align-items: start; padding: var(--s4) 0; border-top: 1px solid var(--line); }
+.round h3 { font-size: 1rem; font-weight: 600; }
+.round h3 small { display: block; color: var(--ink-2); font-weight: 400; font-size: var(--text-sm); }
+.round h3 .link { display: block; font-size: var(--text-sm); }
+.round dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
+.round dt { color: var(--ink-2); font-size: var(--text-sm); }
+.round dd { font-weight: 580; font-variant-numeric: tabular-nums; }
+.round dd small { display: block; color: var(--ink-2); font-weight: 400; font-size: .8125rem; }
+.round .gain dd { font-size: var(--text-lg); font-weight: 660; line-height: 1.2; }
+.round.now { grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) minmax(0, 2fr); margin: var(--s4) 0 var(--s3); padding: 20px; border: 0; border-radius: 20px; background: var(--blue-wash); }
+.round.now dl { grid-template-columns: 1fr 1fr; }
+.round.now > .btn { justify-self: end; }
+#close { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: end; }
+#close .btn { min-height: 48px; }
+#close p { grid-column: 1 / -1; font-size: var(--text-sm); }
+
+/* Lotti */
 .calc { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto; gap: var(--s3) var(--s4); align-items: end; }
 .calc #amounts { font-size: 1.3125rem; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 56px; }
 .calc #amounts::placeholder { font-weight: 400; }
-.calc select, .calc #note, .calc .btn { min-height: 56px; }
+.calc #when, .calc #note, .calc .btn { min-height: 56px; }
 .calc-out { grid-column: 1 / -1; color: var(--ink-2); }
 .calc-out b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.buy-head, .buys summary { display: grid; grid-template-columns: minmax(0, 1fr) 120px 120px 130px 20px; gap: var(--s2) var(--s4); align-items: center; }
-.buy-head { color: var(--ink-2); font-size: var(--text-sm); padding-bottom: var(--s2); }
-.buys details { border-top: 1px solid var(--line); }
-.buys summary { padding: 12px 0; cursor: pointer; list-style: none; border-radius: var(--r-ctl); position: relative; }
-.buys summary::-webkit-details-marker { display: none; }
-.buys summary::after { content: ""; width: 8px; height: 8px; justify-self: center; border: solid var(--ink-2); border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate .3s var(--ease); }
-.buys details[open] summary::after { rotate: 225deg; }
-.buys summary:hover { background: var(--bg); }
-.buys summary small { display: block; color: var(--ink-2); font-size: var(--text-sm); }
-.buys .rows { margin: 0 0 var(--s4); padding: 0 var(--s4); border-radius: var(--r-ctl); background: var(--bg); }
-.buys .rows .num { text-align: left; }
-.buys .rows li { padding: 4px 0; }
-.chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s4) 0 var(--s5); }
-.chips li { padding: 8px 14px; border-radius: 999px; background: var(--well); font-weight: 560; font-variant-numeric: tabular-nums; }
-.chips .muted { background: none; padding-left: 0; font-weight: 400; }
-#bought .rows { margin-bottom: var(--s4); }
-.next { margin-top: var(--s4); }
+.sub { margin-top: 4px; max-width: 70ch; }
+.month { margin-top: var(--s5); }
+.month h3 { font-size: 1rem; font-weight: 600; }
+.rows .num small { text-align: right; }
+.rows small.loss { color: var(--bad); }
+.auctions { margin-bottom: var(--s3); }
 
 /* Tabelle */
 .tools { display: flex; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s3); }
@@ -285,13 +292,11 @@ dialog::backdrop { background: oklch(.22 .08 259 / .45); }
   .sales, .sales thead, .sales tbody { display: block; }
   .sales tr { display: grid; grid-template-columns: minmax(0, 1fr) 82px 82px; align-items: center; border-top: 1px solid var(--line); }
   .sales thead tr, .sales td { border: 0; }
-  .calc, .buys summary, .buy-head { grid-template-columns: 1fr 1fr; }
+  .calc { grid-template-columns: 1fr 1fr; }
+  .round, .round.now { grid-template-columns: minmax(0, 1fr); }
+  .round dl { grid-template-columns: 1fr 1fr; }
+  .round.now > .btn { justify-self: stretch; }
   .calc .field:first-child, .calc .btn { grid-column: 1 / -1; }
-  .buy-head { display: none; }
-  .buys summary > :first-child { grid-column: 1 / -1; padding-right: 32px; }
-  .buys summary::after { position: absolute; right: 6px; top: 24px; }
-  .buys summary > .num { text-align: left; }
-  .buys summary > [data-l]:not(:empty)::before { content: attr(data-l); display: block; color: var(--ink-2); font-size: .8125rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; }

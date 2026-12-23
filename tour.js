@@ -3,25 +3,26 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
-  const app = $('#app'), login = $('#login'), SEEN = 'fedeguyc-tour-2';
+  const app = $('#app'), login = $('#login'), SEEN = 'fedeguyc-tour-4';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wait = ms => new Promise(r => setTimeout(r, calm ? Math.min(ms, 60) : ms));
   const until = async (sel, ms = 3000) => { const t = performance.now(); while (!$(sel) && performance.now() - t < ms) await new Promise(r => setTimeout(r, 60)); return $(sel); };
   const goTo = async (view, sel) => { if (location.hash !== '#' + view) { location.hash = view; await wait(150); } await until(sel); };
   const press = sel => { const b = $(sel); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
   const STEPS = [
-    { title: 'Ciao Federico', text: '<p>Abbiamo rifatto la demo come ci hai chiesto: <b>niente magazzino</b>, conta solo quanto hai speso e quanto hai venduto.</p><p>Vendite e importi sono inventati.</p>', before: () => goTo('dashboard', '#hero') },
-    { target: '#hero', title: 'Comprato, venduto, rimasto', text: '<p>A sinistra quello che hai incassato, a destra dove va: acquisti e commissioni TikTok. Il numero grande è quello che ti resta.</p>', before: () => goTo('dashboard', '#hero') },
-    { target: '#calc', title: 'Scrivi solo gli importi', text: '<p>Come fai adesso: <b>35 + 50 + 75 + 100</b>, il totale lo facciamo noi. Senza dire cosa c\'è nel lotto.</p>', before: () => goTo('acquisti', '#calc') },
-    { target: '.buys', title: 'Ogni acquisto va a una live', text: '<p>Quello che compri adesso finisce nella prossima live, da solo. Se avanzano carte non devi scaricare niente: quando le vendi, entrano come incasso di quella live.</p>', before: () => goTo('acquisti', '.buys') },
-    { target: '.panel:has(#lives)', title: 'Live contro live', text: '<p>Per ogni live vedi quanto hai comprato e quanto hai venduto. Con <b>Quanto resta</b> vedi subito quelle andate male, in rosso.</p>', before: async () => { await goTo('dashboard', '#mode'); press('#mode [data-v=confronto]'); await wait(300); } },
-    { target: '.live', title: 'Scegli il periodo', text: '<p>Con le frecce passi da una live all\'altra. Cliccando la data si apre il calendario: un giorno, un mese, un anno o un intervallo fino a 3 mesi.</p>', before: () => goTo('dashboard', '.live') },
-    { target: '#sync', title: 'Dati freschi quando vuoi', text: '<p>Si aggiorna da solo ogni 15 minuti. Se hai fretta premi <b>Aggiorna</b>: tra una richiesta e l\'altra passano 2 minuti, così restiamo nei limiti di TikTok.</p>', before: () => goTo('dashboard', '#sync') },
-    { target: '.sale', title: 'Le vendite arrivano da sole', text: '<p>Ogni asta vinta è un ordine TikTok Shop: prezzo, commissione e quanto ti arriva. Non devi scrivere niente.</p>', before: async () => { await goTo('vendite', '#layout'); press('#layout [data-v=schede]'); await until('.sale:not(.ghost)'); await wait(400); } },
-    { target: '.cols', title: 'Le altre spese', text: '<p>Buste, abbonamenti, attrezzatura. Entrano nel conto del mese, non della singola live.</p>', before: async () => { await goTo('spese', '.cols'); await wait(200); } },
+    { title: 'Ciao Federico', text: '<p>La demo è costruita su come lavori tu: compri lotti, li mescoli, vendi in live e ricompri. Conta <b>quanto spendi e quanto ti rientra</b>.</p><p>Vendite e importi sono inventati.</p>', before: () => goTo('dashboard', '#hero') },
+    { target: '#hero', title: 'Speso, rientrato, differenza', text: '<p>A sinistra quello che hai incassato, a destra dove va: lotti, commissioni TikTok e spese. Il numero grande dice di quanto sei sopra.</p>', before: () => goTo('dashboard', '#hero') },
+    { target: '#rounds', title: 'Preso, venduto, avanzato', text: '<p>Hai comprato 700, venduto 1.473, avanzato 140: qui vedi quanto hai guadagnato in quel giro. Quello che avanza passa da solo al prossimo.</p><p>Niente magazzino, niente nomi.</p>', before: () => goTo('dashboard', '#rounds') },
+    { target: '.panel:has(#turn)', title: 'Quando rientri della spesa', text: '<p>Compri un lotto e la linea scende. Fai una live e risale. Vedi subito quando sei rientrato della spesa.</p>', before: () => goTo('dashboard', '#turn') },
+    { target: '.live', title: 'Scegli il periodo', text: '<p>Un mese, un anno o un intervallo fino a 3 mesi. Nella pagina Live puoi scegliere anche il singolo giorno.</p>', before: () => goTo('dashboard', '.live') },
+    { target: '#calc', title: 'Scrivi solo gli importi', text: '<p>Come fai adesso: <b>35 + 50 + 75 + 100</b>, il totale lo facciamo noi. Senza dire cosa c\'è nel lotto.</p>', before: () => goTo('lotti', '#calc') },
+    { target: '.panel:has(#lives)', title: 'Com\'è andata ogni live', text: '<p>Quanto ti è arrivato, tolte le commissioni, e se è sopra o sotto la tua media. Clicca una live per aprirla.</p>', before: async () => { await goTo('live', '#lives'); await wait(300); } },
+    { target: '.sale', title: 'Le vendite arrivano da sole', text: '<p>Ogni asta vinta è un ordine TikTok Shop: prezzo, commissione e quanto ti arriva. Non devi scrivere niente.</p>', before: async () => { await goTo('live', '#layout'); press('#layout [data-v=schede]'); await until('.sale:not(.ghost)'); await wait(400); } },
+    { target: '#sync', title: 'Dati freschi quando vuoi', text: '<p>Si aggiorna da solo ogni 15 minuti. Se hai fretta premi <b>Aggiorna</b>: tra una richiesta e l\'altra passano 2 minuti, così restiamo nei limiti di TikTok.</p>', before: () => goTo('live', '#sync') },
+    { target: '.cols', title: 'Le altre spese', text: '<p>Buste, abbonamenti, attrezzatura. Entrano nel conto del mese.</p>', before: async () => { await goTo('spese', '.cols'); await wait(200); } },
     { target: '#rep .panel', title: 'Il riepilogo del mese', text: '<p>Pronto da stampare, salvare in PDF o scaricare per Excel.</p>', before: () => goTo('report', '#rep .panel') },
     { target: '.cols .panel', title: 'Da dove arrivano i dati', text: '<p>Dal tuo TikTok Shop, se TikTok autorizza il collegamento: lo verifichiamo insieme sul tuo negozio. In alternativa carichi il file di Seller Center dopo la live.</p>', before: async () => { await goTo('dati', '#src'); await wait(200); } },
-    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b> e guarda cambiare i numeri. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p><p>Il tour si riapre dal pulsante arancione.</p>', before: async () => { await goTo('dashboard', '#simulate'); press('#mode [data-v=resta]'); } }
+    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b>, poi scrivi quanto ti è avanzato e chiudi il giro. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p><p>Il tour si riapre dal pulsante arancione.</p>', before: () => goTo('dashboard', '#simulate') }
   ];
 
   let at = 0, run = 0, ui = null, target = null, frame = 0, watch = null;
