@@ -189,12 +189,16 @@ input::placeholder { color: var(--ink-2); }
 .round dd { font-weight: 580; font-variant-numeric: tabular-nums; }
 .round dd small { display: block; color: var(--ink-2); font-weight: 400; font-size: .8125rem; }
 .round .gain dd { font-size: var(--text-lg); font-weight: 660; line-height: 1.2; }
-.round.now { grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) minmax(0, 2fr); margin: var(--s4) 0 var(--s3); padding: 20px; border: 0; border-radius: 20px; background: var(--blue-wash); }
-.round.now dl { grid-template-columns: 1fr 1fr; }
-.round.now > .btn { justify-self: end; }
-#close { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: end; }
-#close .btn { min-height: 48px; }
-#close p { grid-column: 1 / -1; font-size: var(--text-sm); }
+.round.now { margin: var(--s4) 0 var(--s3); padding: 20px; border: 0; border-radius: 20px; background: var(--blue-wash); }
+.round dd .link { min-height: 28px; font-size: var(--text-sm); padding: 0; }
+#rounds .now + .round { border-top: 0; }
+.ahead { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; justify-content: space-between; margin-top: var(--s4); }
+.left-over { grid-column: 2; display: grid; grid-template-columns: minmax(0, 260px) auto 1fr; gap: var(--s2) var(--s3); align-items: end; padding-top: var(--s3); border-top: 1px solid var(--line); }
+.left-over .field span { display: grid; gap: 6px; color: var(--ink-2); font-weight: 400; font-size: var(--text-sm); }
+.left-over input { color: var(--ink); }
+.left-over .btn { min-height: 48px; }
+.left-over p { font-size: var(--text-sm); color: var(--ink-2); align-self: center; padding-top: 48px; }
+.left-over p b { color: var(--ink); }
 
 /* Lotti */
 .calc { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto; gap: var(--s3) var(--s4); align-items: end; }
@@ -295,7 +299,8 @@ dialog::backdrop { background: oklch(.22 .08 259 / .45); }
   .calc { grid-template-columns: 1fr 1fr; }
   .round, .round.now { grid-template-columns: minmax(0, 1fr); }
   .round dl { grid-template-columns: 1fr 1fr; }
-  .round.now > .btn { justify-self: stretch; }
+  .left-over { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; }
+  .left-over p { grid-column: 1 / -1; padding-top: 0; }
   .calc .field:first-child, .calc .btn { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {

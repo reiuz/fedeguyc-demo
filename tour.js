@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
-  const app = $('#app'), login = $('#login'), SEEN = 'fedeguyc-tour-4';
+  const app = $('#app'), login = $('#login'), SEEN = 'fedeguyc-tour-5';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wait = ms => new Promise(r => setTimeout(r, calm ? Math.min(ms, 60) : ms));
   const until = async (sel, ms = 3000) => { const t = performance.now(); while (!$(sel) && performance.now() - t < ms) await new Promise(r => setTimeout(r, 60)); return $(sel); };
@@ -12,7 +12,7 @@
   const STEPS = [
     { title: 'Ciao Federico', text: '<p>La demo è costruita su come lavori tu: compri lotti, li mescoli, vendi in live e ricompri. Conta <b>quanto spendi e quanto ti rientra</b>.</p><p>Vendite e importi sono inventati.</p>', before: () => goTo('dashboard', '#hero') },
     { target: '#hero', title: 'Speso, rientrato, differenza', text: '<p>A sinistra quello che hai incassato, a destra dove va: lotti, commissioni TikTok e spese. Il numero grande dice di quanto sei sopra.</p>', before: () => goTo('dashboard', '#hero') },
-    { target: '#rounds', title: 'Preso, venduto, avanzato', text: '<p>Hai comprato 700, venduto 1.473, avanzato 140: qui vedi quanto hai guadagnato in quel giro. Quello che avanza passa da solo al prossimo.</p><p>Niente magazzino, niente nomi.</p>', before: () => goTo('dashboard', '#rounds') },
+    { target: '#rounds', title: 'Ho preso 600, ho venduto a 1.473', text: '<p>Finita la live vedi subito quanto hai guadagnato, senza scrivere altro: gli ordini li prendiamo da TikTok.</p><p>Se ti è avanzato qualcosa puoi scrivere una cifra a occhio, ma non è obbligatorio.</p>', before: () => goTo('dashboard', '#rounds') },
     { target: '.panel:has(#turn)', title: 'Quando rientri della spesa', text: '<p>Compri un lotto e la linea scende. Fai una live e risale. Vedi subito quando sei rientrato della spesa.</p>', before: () => goTo('dashboard', '#turn') },
     { target: '.live', title: 'Scegli il periodo', text: '<p>Un mese, un anno o un intervallo fino a 3 mesi. Nella pagina Live puoi scegliere anche il singolo giorno.</p>', before: () => goTo('dashboard', '.live') },
     { target: '#calc', title: 'Scrivi solo gli importi', text: '<p>Come fai adesso: <b>35 + 50 + 75 + 100</b>, il totale lo facciamo noi. Senza dire cosa c\'è nel lotto.</p>', before: () => goTo('lotti', '#calc') },
@@ -22,7 +22,7 @@
     { target: '.cols', title: 'Le altre spese', text: '<p>Buste, abbonamenti, attrezzatura. Entrano nel conto del mese.</p>', before: async () => { await goTo('spese', '.cols'); await wait(200); } },
     { target: '#rep .panel', title: 'Il riepilogo del mese', text: '<p>Pronto da stampare, salvare in PDF o scaricare per Excel.</p>', before: () => goTo('report', '#rep .panel') },
     { target: '.cols .panel', title: 'Da dove arrivano i dati', text: '<p>Dal tuo TikTok Shop, se TikTok autorizza il collegamento: lo verifichiamo insieme sul tuo negozio. In alternativa carichi il file di Seller Center dopo la live.</p>', before: async () => { await goTo('dati', '#src'); await wait(200); } },
-    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b>, poi scrivi quanto ti è avanzato e chiudi il giro. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p><p>Il tour si riapre dal pulsante arancione.</p>', before: () => goTo('dashboard', '#simulate') }
+    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b> e guarda quanto hai guadagnato. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p><p>Il tour si riapre dal pulsante arancione.</p>', before: () => goTo('dashboard', '#simulate') }
   ];
 
   let at = 0, run = 0, ui = null, target = null, frame = 0, watch = null;

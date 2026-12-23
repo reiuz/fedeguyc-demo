@@ -57,20 +57,17 @@
       return { ...e, amount: e.amount * share };
     }).filter(e => e.amount > 0);
   }
-  /* Giro: merce avanzata prima + lotti comprati - merce avanzata alla fine = merce venduta. Il resto lo dicono gli ordini.
-     L'ultimo e' aperto finche' non si scrive quanto e' avanzato. */
+  /* Conto di ogni live: lotti comprati dalla live precedente, venduto dagli ordini, guadagno.
+     L'avanzo e' facoltativo: se c'e', quella merce non pesa su questa live ma sulla prossima. TikTok non puo' dircelo. */
   function rounds() {
-    const list = [];
     let from = '', start = 0;
-    const add = (to, left, open) => {
-      const inside = d => d > from && d <= to, lots = S.lots.filter(l => inside(l.live));
-      const gross = sum(lots, l => l.price), net = gross - sum(lots, feeOf), bought = sum(S.buys.filter(b => inside(b.date)), b => b.amount);
-      list.push({ from, to, open, start, bought, gross, net, left, lives: S.lives.filter(inside), gain: net - (start + bought - left) });
-      from = to; start = left;
-    };
-    S.closes.forEach(c => add(c.date, c.left, false));
-    add(last() > from ? last() : '9999-12-31', 0, true);
-    return list.reverse();
+    return S.lives.map(live => {
+      const lots = lotsOf(live), gross = sum(lots, l => l.price), net = gross - sum(lots, feeOf);
+      const bought = sum(S.buys.filter(b => b.date > from && b.date <= live), b => b.amount), left = S.left[live] ?? null;
+      const r = { live, start, bought, gross, net, left, most: start + bought, gain: net - (start + bought - (left || 0)) };
+      from = live; start = left || 0;
+      return r;
+    }).reverse();
   }
   function totals(p) {
     const lots = lotsOf(p);
@@ -288,33 +285,42 @@
       line(moves);
       drawRounds();
     }
-    let every = false;
+    let every = false, editing = null;
     function drawRounds() {
-      const all = rounds(), now = all[0], done = all.slice(1).filter(r => within(r.to, period));
-      const when = r => !r.lives.length ? '' : r.lives.length === 1 ? `Live del ${day(r.lives[0])}` : `${r.lives.length} live, fino al ${day(r.lives.at(-1))}`;
-      const cells = r => `<div><dt>Comprato</dt><dd>${eur(r.bought)}${r.start ? `<small>più ${eur0(r.start)} avanzati prima</small>` : ''}</dd></div><div><dt>Venduto</dt><dd>${eur(r.gross)}<small>${r.gross ? `${eur0(r.net)} senza commissioni` : 'arriva dagli ordini'}</small></dd></div>`;
-      const nowBody = now.lives.length
-        ? `<form id="close" autocomplete="off"><label class="field">Quanto ti è avanzato?<input id="left" inputmode="decimal" required placeholder="140" aria-describedby="close-out"></label><button class="btn hot">Chiudi il giro</button><p id="close-out" aria-live="polite">A occhio, a quanto l'hai pagato. Se non è avanzato niente scrivi 0.</p></form>`
-        : '<button class="btn" id="to-lots">Aggiungi un lotto</button>';
-      const row = r => `<article class="round"><h3>${when(r)}${r === all[1] ? '<button class="link" id="reopen">Correggi</button>' : ''}</h3><dl>${cells(r)}<div><dt>Avanzato</dt><dd>${eur(r.left)}</dd></div><div class="gain"><dt>${r.gain < 0 ? 'Hai perso' : 'Hai guadagnato'}</dt><dd class="${r.gain < 0 ? 'loss' : ''}">${eur(Math.abs(r.gain))}</dd></div></dl></article>`;
-      $('#rounds').innerHTML = `<h2>I tuoi giri</h2><p class="muted sub">Compri, vendi in live, qualcosa avanza. Tu scrivi quanto hai speso e quanto è avanzato, il venduto arriva dagli ordini di TikTok.</p>
-        <article class="round now"><h3>In corso<small>${when(now) || 'aspetta la prossima live'}</small></h3><dl>${cells(now)}</dl>${nowBody}</article>${(every ? done : done.slice(0, 4)).map(row).join('')}${!every && done.length > 4 ? `<button class="btn" id="every">Mostra tutti i ${done.length} giri</button>` : ''}`;
-      $('#every')?.addEventListener('click', () => { every = true; drawRounds(); });
-      $('#to-lots')?.addEventListener('click', () => { location.hash = 'lotti'; });
-      $('#reopen')?.addEventListener('click', () => { const c = S.closes.pop(); save(); drawRounds(); $('#left').value = String(c.left).replace('.', ','); $('#left').oninput(); $('#left').focus(); });
-      if (!now.lives.length) return;
-      const field = $('#left'), read = () => parse(field.value), most = now.start + now.bought;
-      field.oninput = () => { const v = read(), g = now.net - (most - v); if (v >= 0 && v <= most) $('#close-out').innerHTML = `${g < 0 ? 'In questo giro perdi' : 'In questo giro guadagni'} <b>${eur(Math.abs(g))}</b>`; };
-      $('#close').onsubmit = e => {
-        e.preventDefault();
-        const v = read();
-        if (!(v >= 0)) return toast('Scrivi un importo, per esempio 140');
-        if (v > most) return toast(`Non può avanzare più di ${eur(most)}: è tutta la merce che avevi`);
-        S.closes.push({ date: now.to, left: v });
-        save();
-        drawRounds();
-        toast('Giro chiuso. L\'avanzo passa al prossimo');
+      const all = rounds(), list = all.filter(r => within(r.live, period)), shown = every ? list : list.slice(0, 5);
+      const ahead = sum(S.buys.filter(b => b.date > last()), b => b.amount), carried = all[0]?.left || 0;
+      const cell = (n, v, note = '', cls = '') => `<div class="${cls}"><dt>${n}</dt><dd>${v}${note ? `<small>${note}</small>` : ''}</dd></div>`;
+      const row = (r, i) => {
+        const now = r === all[0], write = now ? r.left === null || editing === r.live : editing === r.live;
+        return `<article class="round ${now ? 'now' : ''}"><h3>${cap(day(r.live, { weekday: 'long', day: 'numeric', month: 'long' }))}${now ? '<small>ultima live</small>' : ''}</h3>
+          <dl>${cell('Comprato', eur(r.bought), r.start ? `più ${eur0(r.start)} avanzati prima` : '')}${cell('Venduto', eur(r.gross), `${eur0(r.net)} senza commissioni`)}${cell(r.gain < 0 ? 'Hai perso' : 'Hai guadagnato', `<span class="${r.gain < 0 ? 'loss' : ''}">${eur(Math.abs(r.gain))}</span>`, '', 'gain')}
+          ${write ? '' : cell('Avanzato', r.left === null ? `<button class="link" data-edit="${r.live}">Scrivi, se vuoi</button>` : `${eur(r.left)} <button class="link" data-edit="${r.live}">Correggi</button>`)}</dl>
+          ${write ? `<form class="left-over" data-live="${r.live}" autocomplete="off"><label class="field">Ti è avanzato qualcosa? <span>Facoltativo<input inputmode="decimal" placeholder="Es. 140" value="${r.left === null ? '' : String(r.left).replace('.', ',')}" aria-label="Valore di quello che è avanzato, facoltativo"></span></label><button class="btn">Salva</button><p aria-live="polite">Quanto l'hai pagato, a occhio. Se lo salti, quello che avanza diventa guadagno quando lo vendi.</p></form>` : ''}</article>`;
       };
+      $('#rounds').innerHTML = `<div class="phead"><div><h2>Comprato, venduto, guadagnato</h2><p>Tu scrivi quanto hai speso. Finita la live, il resto arriva dagli ordini di TikTok.</p></div></div>
+        <p class="ahead"><span>Per la prossima live hai già comprato per <b>${eur(ahead)}</b>${carried ? `, più <b>${eur(carried)}</b> avanzati` : ''}.</span><button class="btn" id="to-lots">Aggiungi un lotto</button></p>
+        ${shown.map(row).join('') || '<p class="empty">Nessuna live in questo periodo.</p>'}${list.length > shown.length ? `<button class="btn" id="every">Mostra tutte le ${list.length} live</button>` : ''}`;
+      $('#to-lots').onclick = () => { location.hash = 'lotti'; };
+      $('#every')?.addEventListener('click', () => { every = true; drawRounds(); });
+      $$('[data-edit]').forEach(b => { b.onclick = () => { editing = b.dataset.edit; drawRounds(); $(`.left-over[data-live="${editing}"] input`).focus(); }; });
+      $$('.left-over').forEach(f => {
+        const r = all.find(x => x.live === f.dataset.live), field = $('input', f);
+        field.oninput = () => {
+          const v = parse(field.value), g = r.net - (r.most - v);
+          if (v >= 0 && v <= r.most) $('p', f).innerHTML = `Con ${eur(v)} avanzati ${g < 0 ? 'hai perso' : 'hai guadagnato'} <b>${eur(Math.abs(g))}</b>. L'avanzo passa alla prossima live.`;
+        };
+        f.onsubmit = e => {
+          e.preventDefault();
+          const empty = field.value.trim() === '', v = parse(field.value);
+          if (!empty && !(v >= 0)) return toast('Scrivi un importo, per esempio 140');
+          if (v > r.most) return toast(`Non può avanzare più di ${eur(r.most)}: è tutta la merce che avevi`);
+          if (empty) delete S.left[r.live]; else S.left[r.live] = v;
+          editing = null;
+          save();
+          drawRounds();
+          toast(empty ? 'Avanzo tolto' : 'Avanzo salvato');
+        };
+      });
     }
     wirePicker(draw, false);
     wireSync();
@@ -520,7 +526,7 @@
           <li><span>Prezzo, ordine e acquirente<small>ogni asta vinta è un ordine TikTok Shop</small></span><span>Da TikTok</span></li>
           <li><span>Commissioni e trattenute<small>l'importo vero di ogni ordine, stimato finché TikTok non lo paga</small></span><span>Da TikTok</span></li>
           <li><span>Spedizione<small>la paga l'acquirente, la gestisce TikTok</small></span><span>Fuori dal conto</span></li>
-          <li><span>Lotti comprati e merce avanzata<small>solo gli importi</small></span><span>Tu</span></li>
+          <li><span>Lotti comprati<small>solo l'importo, e quanto è avanzato se vuoi</small></span><span>Tu</span></li>
           <li><span>Spese extra<small>materiale, abbonamenti, attrezzatura</small></span><span>Tu</span></li></ul></section>
       <section class="panel"><h2>Aggiornamento</h2><ul class="rows">
           <li><span>Automatico<small>anche quando non sei collegato</small></span><span>Ogni 15 minuti</span></li>
