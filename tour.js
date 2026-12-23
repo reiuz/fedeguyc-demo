@@ -1,5 +1,5 @@
 /* Tour guidato: solo per la proposta, nel prodotto finale questo file non c'e'.
-   Parte da solo al primo accesso, si riapre dal pulsante "Tour" in alto o con ?tour=1. */
+   Parte da solo al primo accesso, si riapre dal pulsante arancione o con ?tour=1. */
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
@@ -26,7 +26,7 @@
     { target: '.cols', title: 'Le altre spese', text: '<p>Buste, abbonamenti, attrezzatura. Entrano nel conto del mese, non della singola live.</p>', before: async () => { await goTo('spese', '.cols'); await wait(200); } },
     { target: '#rep .panel', title: 'Il riepilogo del mese', text: '<p>Pronto da stampare, salvare in PDF o scaricare per Excel.</p>', before: () => goTo('report', '#rep .panel') },
     { target: '.cols .panel', title: 'Da dove arrivano i dati', text: '<p>Dal tuo TikTok Shop, se TikTok autorizza il collegamento: lo verifichiamo insieme sul tuo negozio. In alternativa carichi il file di Seller Center dopo la live.</p>', before: async () => { await goTo('dati', '#src'); await wait(200); } },
-    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b> e guarda cambiare i numeri. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p>', before: async () => { await goTo('dashboard', '#simulate'); press('#mode [data-v=live]'); } }
+    { target: '#simulate', title: 'Ora prova tu', text: '<p>Premi <b>Simula una nuova live</b> e guarda cambiare i numeri. Puoi toccare tutto: <b>Ripristina la demo</b>, in fondo alla pagina, riporta tutto all\'inizio.</p><p>Il tour si riapre dal pulsante arancione.</p>', before: async () => { await goTo('dashboard', '#simulate'); press('#mode [data-v=live]'); } }
   ];
 
   let at = 0, run = 0, ui = null, target = null, frame = 0, watch = null;
@@ -121,4 +121,7 @@
   new MutationObserver(() => start(1500)).observe(login, { attributes: true, attributeFilter: ['hidden'] });
   start(1200);
   $('#tour').onclick = open;
+  const shrink = () => $('#tour').classList.toggle('small', scrollY > 40);
+  addEventListener('scroll', shrink, { passive: true });
+  shrink();
 })();

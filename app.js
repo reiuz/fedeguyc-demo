@@ -636,7 +636,7 @@
       .to('.tcard', { x: i => (i % 2 ? 1 : -1) * innerWidth * .5, y: -innerHeight, rotation: i => (i % 2 ? 40 : -40), duration: .75, stagger: .04, ease: 'power3.in' }, 0)
       .to(box, { t: h.top, l: h.left, r: innerWidth - h.right, b: Math.max(0, innerHeight - h.bottom), c: 28, duration: .95, ease: 'expo.inOut', onUpdate: () => { login.style.clipPath = `inset(${box.t}px ${box.r}px ${box.b}px ${box.l}px round ${box.c}px)`; } }, .3)
       .from('#logo', { x: a.left - b.left, y: a.top - b.top, scale: a.width / b.width, transformOrigin: '0 0', duration: .95, ease: 'expo.inOut' }, .3)
-      .from('#nav, .bar-end, .head', { opacity: 0, y: -12, duration: .5, ease: 'expo.out', stagger: .06, clearProps: 'all' }, .95)
+      .from('#nav, #logout, .head', { opacity: 0, y: -12, duration: .5, ease: 'expo.out', stagger: .06, clearProps: 'all' }, .95)
       .to(login, { opacity: 0, duration: .3, clearProps: 'opacity' }, 1.25);
   }
   $('#login-form').onsubmit = e => { e.preventDefault(); enter(); };
