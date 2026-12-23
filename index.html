@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f2f66">
+<title>FedeGUYC · Conti delle live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap" rel="stylesheet">
+<link rel="icon" href="img/logo.jpg">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="tour.css">
+</head>
+<body>
+<a class="skip" href="#main">Vai al contenuto</a>
+
+<div class="app" id="app">
+  <header class="bar">
+    <a class="bar-logo" href="#dashboard" aria-label="FedeGUYC, vai alla dashboard"><img id="logo" src="img/logo.jpg" alt="" width="44" height="44"></a>
+    <nav id="nav" aria-label="Sezioni"></nav>
+    <div class="bar-end"><button class="btn quiet" id="tour">Tour</button><button class="btn quiet" id="logout">Esci</button></div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="foot"><span>Demo con dati inventati, salvati solo in questo browser.</span><button class="link" id="reset">Ripristina la demo</button></footer>
+</div>
+
+<section class="login" id="login" aria-labelledby="login-title" hidden>
+  <div class="deck" id="deck" aria-hidden="true"></div>
+  <form class="login-form" id="login-form" autocomplete="off">
+    <img src="img/logo.jpg" alt="Fede G.U.Y.C. Collectibles" width="112" height="112" id="login-logo">
+    <h1 id="login-title">Il tuo analyzer di fiducia</h1>
+    <label class="field">Email<input name="email" type="email" required value="fede@example.com" autocomplete="off"></label>
+    <label class="field">Password<span class="pw"><input name="password" type="password" required value="demo" autocomplete="off"><button type="button" id="pw-toggle" aria-pressed="false">Mostra</button></span></label>
+    <button class="btn hot">Entra</button>
+    <p class="login-note">Accesso dimostrativo, già compilato. Non usare una tua password vera.</p>
+  </form>
+</section>
+
+<div id="picker" class="picker" popover></div>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+<script src="tour.js"></script>
+</body>
+</html>
