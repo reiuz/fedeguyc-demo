@@ -1,7 +1,7 @@
 /* Tour guidato: solo per la proposta, non va nel prodotto finale. */
 /* In basso a sinistra: a destra ci sono gli importi, al centro gli avvisi.
    Oltre 1440px sta nel margine vuoto; sotto, scorrendo, si riduce al solo "?". */
-.tour-fab { position: fixed; z-index: 20; left: calc(16px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; align-items: center; height: 48px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--orange); color: var(--ink); font-weight: 640; cursor: pointer; box-shadow: 0 10px 26px oklch(.2 .08 259 / .3); transition: background-color .2s, transform .4s var(--ease), opacity .25s; animation: hover-idle 1.8s ease-in-out infinite alternate; }
+.tour-fab { position: fixed; z-index: 20; left: calc(16px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; align-items: center; height: 48px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--orange); color: var(--ink); font-weight: 640; cursor: pointer; box-shadow: 0 10px 26px oklch(.2 .08 259 / .3); transition: background-color .2s, transform .4s var(--ease), opacity .25s; will-change: translate; animation: hover-idle 1.8s ease-in-out infinite alternate; }
 @keyframes hover-idle { from { translate: 0 1px; } to { translate: 0 -6px; } }
 .tour-fab:hover { background: var(--orange-hi); transform: translateY(-2px); }
 .tour-fab:active { transform: scale(.95); }

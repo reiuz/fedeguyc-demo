@@ -1,14 +1,14 @@
 /* Grafici: il fiume del denaro (SVG + GSAP) e i grafici ECharts. */
 window.Charts = (() => {
   'use strict';
-  const C = { blue: '#184890', blueSoft: '#a9bedd', red: '#b8321f', redSoft: '#e3aba2', orange: '#f07818', gold: '#d8a848', ink: '#0f1d38', ink2: '#4a5870', line: '#e1e6ef' };
+  const C = { blue: '#184890', blueSoft: '#a9bedd', red: '#b8321f', redSoft: '#e3aba2', orange: '#f07818', orangeSoft: '#f8c49a', ink: '#0f1d38', ink2: '#4a5870', line: '#e1e6ef' };
   const FONT = 'Onest, "Segoe UI", system-ui, sans-serif';
   const motion = () => !!window.gsap && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* Fiume: a sinistra l'incassato, a destra dove finisce. Il passaggio da una live all'altra e' continuo. */
-  const NODES = [['profit', 'Ti resta', '#ffffff'], ['cost', 'Merce', C.orange], ['fee', 'Commissioni', '#8fc1ee'], ['ship', 'Spedizioni', C.gold], ['exp', 'Spese', '#b7a5e8']];
-  const FIELDS = ['gross', 'profit', 'cost', 'fee', 'ship', 'exp'];
+  const NODES = [['profit', 'Ti resta', '#ffffff'], ['cost', 'Acquisti', C.orange], ['fee', 'Commissioni', '#8fc1ee'], ['exp', 'Spese', '#b7a5e8']];
+  const FIELDS = ['gross', 'profit', 'cost', 'fee', 'exp'];
   let last = null; // resta tra una pagina e l'altra
   function flow(host, eur, onValue) {
     host.innerHTML = `<svg role="img"><defs>${NODES.map(([k, , c]) => `<linearGradient id="g-${k}"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity=".82"/></linearGradient>`).join('')}</defs>
@@ -19,13 +19,13 @@ window.Charts = (() => {
       ${NODES.map(([k, n]) => `<g data-t="${k}"><text class="n">${n}</text><text class="v" dy="21"></text></g>`).join('')}</svg>`;
     const q = s => host.querySelector(s), svg = q('svg');
     const el = Object.fromEntries(NODES.map(([k]) => [k, { r: q(`[data-r=${k}]`), n: q(`[data-n=${k}]`), t: q(`[data-t=${k}]`) }]));
-    let cur = { gross: 0, profit: 0, cost: 0, fee: 0, ship: 0, exp: 0 }, geo = {}, tween, burst;
+    let cur = { gross: 0, profit: 0, cost: 0, fee: 0, exp: 0 }, geo = {}, tween, burst;
 
     function draw() {
       const W = host.clientWidth, H = host.clientHeight, small = W < 520;
       if (!W) return;
       const top = 50, avail = H - top - 26, x0 = 8, x1 = W - (small ? 118 : 152), mx = (x0 + x1) / 2;
-      const total = Math.max(cur.gross, cur.cost + cur.fee + cur.ship + cur.exp, .01);
+      const total = Math.max(cur.gross, cur.cost + cur.fee + cur.exp, .01);
       const vis = v => Math.max(0, Math.min(1, v / (total * .012)));
       const slot = (v, k) => v <= 0 ? 0 : Math.max(k * v, 46 * vis(v)) + 8 * vis(v);
       const used = k => NODES.reduce((s, [n]) => s + slot(cur[n], k), 0);
@@ -70,10 +70,10 @@ window.Charts = (() => {
     return {
       set(t, delay = 0) {
         const to = Object.fromEntries(FIELDS.map(k => [k, t[k]]));
-        svg.setAttribute('aria-label', `Incassato ${eur(t.gross)}: merce ${eur(t.cost)}, commissioni ${eur(t.fee)}, spedizioni ${eur(t.ship)}${t.exp ? `, spese ${eur(t.exp)}` : ''}, ${t.profit < 0 ? 'perdita' : 'resta'} ${eur(Math.abs(t.profit))}`);
+        svg.setAttribute('aria-label', `Incassato ${eur(t.gross)}: merce ${eur(t.cost)}, commissioni ${eur(t.fee)}${t.exp ? `, spese ${eur(t.exp)}` : ''}, ${t.profit < 0 ? 'perdita' : 'resta'} ${eur(Math.abs(t.profit))}`);
         tween?.kill();
         if (!motion()) { cur = to; last = to; return draw(); }
-        cur = last ? { ...last } : { gross: to.gross * .02, profit: Math.max(0, to.profit) * .02, cost: to.cost * .02, fee: to.fee * .02, ship: to.ship * .02, exp: to.exp * .02 };
+        cur = last ? { ...last } : { gross: to.gross * .02, profit: Math.max(0, to.profit) * .02, cost: to.cost * .02, fee: to.fee * .02, exp: to.exp * .02 };
         last = cur;
         draw();
         tween = gsap.to(cur, { ...to, duration: 1.2, delay, ease: 'expo.inOut', onUpdate: draw });
@@ -103,87 +103,32 @@ window.Charts = (() => {
   const axisText = { color: C.ink2, fontSize: 13, fontFamily: FONT };
   const zero = { silent: true, symbol: 'none', animation: false, label: { show: false }, lineStyle: { color: '#8b97ab', type: 'solid', width: 1 }, data: [{ yAxis: 0 }] };
 
-  /* Live per live: una barra per serata. Asta per asta: la barra si divide nelle sue vendite. */
-  function explode(host, { eur, eur0, onPick }) {
+  /* Live per live: una barra con quello che resta, oppure due con comprato e venduto */
+  function lives(host, { eur, eur0, onPick }) {
     const chart = mount(host);
-    if (!chart) return { bars() {}, dots() {} };
+    if (!chart) return () => {};
     let days = [];
-    chart.getZr().on('click', e => {
-      if (!days.length || !chart.containPixel('grid', [e.offsetX, e.offsetY])) return;
-      const i = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX);
-      if (days[i]) onPick(days[i].id);
-    });
-    chart.getZr().on('mousemove', e => chart.getZr().setCursorStyle(days.length && chart.containPixel('grid', [e.offsetX, e.offsetY]) ? 'pointer' : 'default'));
-    const grid = { left: 4, right: 8, top: 30, bottom: 8, containLabel: true };
-    return {
-      bars(list) {
-        days = list;
-        chart.dispatchAction({ type: 'hideTip' });
-        host.setAttribute('role', 'img');
-        host.setAttribute('aria-label', 'Quanto resta per live: ' + list.map(d => `${d.label} ${eur(d.value)}`).join(', '));
-        const on = d => d.on;
-        chart.setOption({ ...base(), grid,
-          tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(24,72,144,.06)' } }, formatter: p => { const d = list[p[0].dataIndex]; return `<b>${d.label}: ${eur(d.value)}</b><br>${d.n} vendite, ${d.under} in perdita<br>Clicca per aprirla`; } },
-          xAxis: { type: 'category', data: list.map(d => d.label), axisLine: { show: false, onZero: false }, axisTick: { show: false }, axisLabel: { ...axisText, hideOverlap: true, margin: 14 } },
-          yAxis: { type: 'value', axisLabel: { show: false }, splitLine: { show: false } },
-          series: [{ id: 'main', type: 'bar', barMaxWidth: 46, barCategoryGap: '34%', universalTransition: { enabled: true, divideShape: 'split' }, markLine: zero,
-            label: { show: true, color: C.ink, fontFamily: FONT, fontSize: 14, fontWeight: 600, formatter: p => eur0(p.value) },
-            data: list.map(d => ({ value: d.value, groupId: d.id, label: { position: d.value < 0 ? 'bottom' : 'top' }, itemStyle: { borderRadius: d.value < 0 ? [0, 0, 8, 8] : [8, 8, 0, 0], color: d.value < 0 ? (on(d) ? C.red : C.redSoft) : (on(d) ? C.blue : C.blueSoft) } })) }]
-        }, true);
-      },
-      dots(lots) {
-        days = [];
-        chart.dispatchAction({ type: 'hideTip' }); // senza, resta aperto il riquadro della barra appena cliccata
-        host.setAttribute('role', 'img');
-        host.setAttribute('aria-label', `${lots.length} aste: ${lots.filter(l => l.net >= 0).length} in guadagno, ${lots.filter(l => l.net < 0).length} in perdita. L'elenco completo e' in Vendite.`);
-        chart.setOption({ ...base(), grid,
-          tooltip: { ...base().tooltip, trigger: 'item', formatter: p => { const l = lots[p.dataIndex]; return `<b>${esc(l.name)}</b><br>Venduta a ${eur(l.price)}<br>${l.net < 0 ? 'Persi' : 'Restano'} ${eur(Math.abs(l.net))}`; } },
-          xAxis: { type: 'value', min: 0, max: lots.length + 1, axisLine: { show: false, onZero: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { ...axisText, margin: 14, formatter: v => v > 0 && v <= lots.length && v % 1 === 0 ? v + 'ª' : '' } },
-          yAxis: { type: 'value', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...axisText, formatter: v => eur0(v) }, splitNumber: 4, splitLine: { lineStyle: { color: C.line } } },
-          series: [{ id: 'main', type: 'scatter', universalTransition: { enabled: true, divideShape: 'split' }, markLine: zero,
-            data: lots.map((l, i) => ({ value: [i + 1, +l.net.toFixed(2)], groupId: l.live, symbolSize: Math.min(44, 9 + Math.sqrt(l.price) * 3) * (host.clientWidth < 520 || lots.length > 150 ? .62 : 1), itemStyle: { color: l.net < 0 ? C.red : C.blue, opacity: .82, borderColor: '#fff', borderWidth: 2 } })),
-            emphasis: { scale: 1.25, itemStyle: { opacity: 1 } } }]
-        }, true);
-      }
-    };
-  }
-
-  /* Cosa rende: margine per articolo, le barre si riordinano al cambio di periodo */
-  function products(host, { eur }) {
-    const chart = mount(host);
-    return list => {
-      if (!chart) return;
-      host.style.height = Math.max(220, list.length * 42 + 16) + 'px';
-      chart.resize();
+    const inside = e => chart.containPixel('grid', [e.offsetX, e.offsetY]);
+    chart.getZr().on('click', e => { if (days.length && inside(e)) { const d = days[chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX)]; if (d) onPick(d.id); } });
+    chart.getZr().on('mousemove', e => chart.getZr().setCursorStyle(days.length && inside(e) ? 'pointer' : 'default'));
+    return (list, both) => {
+      days = list;
       const small = host.clientWidth < 520;
+      const label = { show: true, position: 'top', color: C.ink, fontFamily: FONT, fontSize: both ? (small ? 11 : 13) : 14, fontWeight: 600, formatter: p => eur0(p.value) };
+      const bar = (id, more) => ({ id, type: 'bar', barMaxWidth: both ? 40 : 46, barGap: '8%', barCategoryGap: both ? '22%' : '34%', label, ...more });
+      const round = up => up ? [8, 8, 0, 0] : [0, 0, 8, 8];
       host.setAttribute('role', 'img');
-      host.setAttribute('aria-label', 'Margine per articolo: ' + list.map(d => `${d.name} ${eur(d.value)}`).join(', '));
-      chart.setOption({ ...base(), grid: { left: small ? 132 : 284, right: 78, top: 4, bottom: 4 },
-        tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'none' }, formatter: p => { const d = list[p[0].dataIndex]; return `<b>${esc(d.name)}</b><br>${d.n === 1 ? '1 venduta' : d.n + ' vendute'}, incassati ${eur(d.gross)}`; } },
-        xAxis: { type: 'value', show: false, min: v => Number.isFinite(v.min) ? Math.min(0, v.min * 1.5) : 0 },
-        yAxis: { type: 'category', inverse: true, data: list.map(d => small ? d.name.split(',')[0] : d.name), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...axisText, color: C.ink, fontSize: small ? 13 : 14, width: small ? 120 : 272, overflow: 'truncate', align: 'left', margin: small ? 128 : 280 } },
-        series: [{ id: 'p', type: 'bar', barWidth: 18, label: { show: true, position: 'right', fontFamily: FONT, fontSize: 14, fontWeight: 600, color: C.ink, formatter: p => eur(p.value) },
-          data: list.map(d => ({ name: d.name, value: +d.value.toFixed(2), label: { position: d.value < 0 ? 'left' : 'right' }, itemStyle: { color: d.value < 0 ? C.red : C.blue, borderRadius: d.value < 0 ? [6, 0, 0, 6] : [0, 6, 6, 0] } })) }]
-      });
+      host.setAttribute('aria-label', 'Live per live: ' + list.map(d => `${d.label}, comprato ${eur(d.cost)}, venduto ${eur(d.gross)}, resta ${eur(d.value)}`).join('; '));
+      chart.setOption({ ...base(), grid: { left: 4, right: 8, top: 30, bottom: 8, containLabel: true },
+        tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(24,72,144,.06)' } }, formatter: p => { const d = list[p[0].dataIndex]; return `<b>${d.label}: ${d.value < 0 ? 'persi' : 'restano'} ${eur(Math.abs(d.value))}</b><br>Comprato ${eur(d.cost)}<br>Venduto ${eur(d.gross)}, ${d.n} aste`; } },
+        xAxis: { type: 'category', data: list.map(d => d.label), axisLine: { show: false, onZero: false }, axisTick: { show: false }, axisLabel: { ...axisText, hideOverlap: true, margin: 14 } },
+        yAxis: { type: 'value', axisLabel: { show: false }, splitLine: { show: false } },
+        series: both
+          ? [bar('main', { markLine: zero, data: list.map(d => ({ value: d.cost, itemStyle: { color: d.on ? C.orange : C.orangeSoft, borderRadius: round(true) } })) }), bar('sold', { data: list.map(d => ({ value: d.gross, itemStyle: { color: d.on ? C.blue : C.blueSoft, borderRadius: round(true) } })) })]
+          : [bar('main', { markLine: zero, data: list.map(d => ({ value: d.value, label: { position: d.value < 0 ? 'bottom' : 'top' }, itemStyle: { borderRadius: round(d.value >= 0), color: d.value < 0 ? (d.on ? C.red : C.redSoft) : (d.on ? C.blue : C.blueSoft) } })) })]
+      }, { replaceMerge: ['series'] });
     };
   }
 
-  /* Capitale fermo: piu' grande il riquadro, piu' soldi sono in quella merce */
-  const TYPES = { Sigillato: [C.blue, '#fff'], Lotto: [C.orange, C.ink], Singola: ['#7fb2e5', C.ink] };
-  function stock(host, items, { eur }) {
-    const chart = mount(host);
-    if (!chart) return;
-    const total = items.reduce((s, i) => s + i.left * i.u, 0) || 1, least = host.clientWidth < 520 ? .1 : .025;
-    host.setAttribute('role', 'img');
-    host.setAttribute('aria-label', 'Capitale fermo per articolo. I valori sono nella tabella qui sotto.');
-    chart.setOption({ ...base(),
-      tooltip: { ...base().tooltip, formatter: p => p.data && p.data.left ? `<b>${esc(p.name)}</b><br>${p.data.left} pezzi, ${eur(p.value)}` : '' },
-      series: [{ type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, right: 0, top: 0, bottom: 0,
-        itemStyle: { gapWidth: 4, borderWidth: 0, borderColor: '#fff', borderRadius: 10 }, levels: [{ itemStyle: { gapWidth: 8, borderColor: '#fff' } }, { itemStyle: { gapWidth: 4, borderColor: '#fff' } }],
-        label: { fontFamily: FONT, fontSize: host.clientWidth < 520 ? 12 : 14, fontWeight: 560, lineHeight: 19, padding: 4, overflow: 'break', formatter: p => `${p.name.split(',')[0]}\n${eur(p.value)}` },
-        data: Object.entries(TYPES).map(([type, [bg, fg]]) => ({ name: type, children: items.filter(i => i.type === type && i.left > 0).map(i => ({ name: i.name, value: +(i.left * i.u).toFixed(2), left: i.left, itemStyle: { color: bg }, label: { color: fg, show: i.left * i.u / total >= least } })) })).filter(g => g.children.length) }]
-    });
-  }
-
-  return { flow, explode, products, stock, clear, motion, forget() { last = null; }, TYPES, C };
+  return { flow, lives, clear, motion, forget() { last = null; }, C };
 })();

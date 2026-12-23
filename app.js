@@ -26,24 +26,14 @@
   const last = () => S.lives[S.lives.length - 1];
   const money = n => `<span class="${n < 0 ? 'loss' : ''}">${eur(n)}</span>`;
 
-  let period = last(), filter = 'tutte', query = '', reportMonth = null, mode = 'live', layout = 'schede', leave = null;
+  let period = last(), sort = 'asta', query = '', reportMonth = null, mode = 'resta', layout = 'schede', buyFor = '', leave = null;
 
   /* Calcoli: un solo punto da cui passano tutti i numeri */
-  const unit = i => i.total / i.qty;
-  const costOf = l => {
-    if (!l.item) return l.cost ?? null;
-    const i = S.stock.find(x => x.id === l.item);
-    return i ? unit(i) : null;
-  };
   const feeOf = l => l.price * S.fee / 100;
-  const net = l => { const c = costOf(l); return c === null ? null : l.price - feeOf(l) - l.ship - c; };
-  const FILTERS = {
-    tutte: ['Tutte', () => true],
-    guadagno: ['In guadagno', l => net(l) !== null && net(l) >= 0],
-    perdita: ['In perdita', l => net(l) !== null && net(l) < 0],
-    senza: ['Senza costo', l => costOf(l) === null]
-  };
-  const remaining = i => i.qty - S.lots.filter(l => l.item === i.id).length;
+  /* La spedizione la paga l'acquirente e la gestisce TikTok: non entra ne' nell'incassato ne' nei costi. */
+  /* La merce conta per quanto e' costata in tutto, non carta per carta: ogni acquisto pesa sulla live per cui e' stato fatto. */
+  const buysOf = p => S.buys.filter(b => b.live && within(b.live, p));
+  const pending = () => S.buys.filter(b => !b.live);
   const utc = s => new Date(s + 'T12:00Z');
   const isoDay = d => d.toISOString().slice(0, 10);
   const daysIn = m => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
@@ -71,13 +61,14 @@
   function totals(p) {
     const lots = lotsOf(p);
     const t = {
-      n: lots.length, gross: sum(lots, l => l.price), fee: sum(lots, feeOf), ship: sum(lots, l => l.ship),
-      cost: sum(lots, l => costOf(l) ?? 0), exp: sum(expOf(p), e => e.amount),
-      miss: lots.filter(FILTERS.senza[1]).length, under: lots.filter(FILTERS.perdita[1]).length
+      n: lots.length, gross: sum(lots, l => l.price), fee: sum(lots, feeOf),
+      cost: sum(buysOf(p), b => b.amount), exp: sum(expOf(p), e => e.amount),
+      miss: S.lives.filter(l => within(l, p) && !S.buys.some(b => b.live === l)).length
     };
-    t.profit = t.gross - t.fee - t.ship - t.cost - t.exp;
+    t.profit = t.gross - t.fee - t.cost - t.exp;
     return t;
   }
+  const backOf = t => `ogni euro speso ne ha riportati ${(t.gross / t.cost).toFixed(2).replace('.', ',')}.`;
   const months = () => [...new Set(S.lives.map(l => l.slice(0, 7)))].reverse();
   const periodName = p => ({
     day: () => cap(day(p, { weekday: 'long', day: 'numeric', month: 'long' })), month: () => cap(month(p)), year: () => 'Anno ' + p,
@@ -233,7 +224,7 @@
       syncing = false;
       const turn = (S.sync?.turn || 0) + 1, live = last(), n = Math.max(...lotsOf(live).map(l => l.n));
       // Nella demo un aggiornamento su due trova vendite nuove
-      const fresh = turn % 2 ? Demo.makeLots(live, 12, 1.1, 700 + turn * 31 + n, 0).filter(l => remaining(S.stock.find(i => i.id === l.item)) > 2).slice(0, 2).map((l, i) => ({ ...l, id: `${live}-${n + i + 1}`, n: n + i + 1 })) : [];
+      const fresh = turn % 2 ? Demo.makeLots(live, 2, 1.1, 700 + turn * 31 + n).map((l, i) => ({ ...l, id: `${live}-${n + i + 1}`, n: n + i + 1 })) : [];
       S.lots.push(...fresh);
       S.sync = { at: Date.now(), until: Date.now() + PAUSE, turn };
       save();
@@ -248,7 +239,7 @@
   const VIEWS = {
     dashboard: ['Dashboard', '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>', viewDashboard],
     vendite: ['Vendite', '<path d="M4 6h16M4 12h16M4 18h10"/>', viewSales],
-    magazzino: ['Magazzino', '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>', viewStock],
+    acquisti: ['Acquisti', '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>', () => viewBuys()],
     spese: ['Spese', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', viewExpenses],
     report: ['Report', '<path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4"/>', viewReport],
     dati: ['Dati', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', viewSettings]
@@ -263,38 +254,33 @@
   function viewDashboard(delay = 0) {
     main.innerHTML = head('Dashboard', '', livePicker() + syncButton() + '<button class="btn" id="simulate">Simula una nuova live</button>') + `
       <section class="hero" id="hero" aria-label="Dall'incassato a quello che resta"><div class="hero-text"><p class="lead" id="lead"></p><div class="big" id="big"></div><p id="ratio"></p><div class="hero-alert" id="alert"></div></div><div class="flow" id="flow"></div></section>
-      <section class="panel gap"><div class="phead"><div><h2 id="ex-title"></h2><p id="ex-text"></p></div>${seg('mode', 'Dettaglio del grafico', [['live', 'Live per live'], ['aste', 'Asta per asta']], mode)}</div>
-        <div class="chart" id="explode"></div><div class="key"><span><i style="--c:${Charts.C.blue}"></i>In guadagno</span><span><i style="--c:${Charts.C.red}"></i>In perdita</span><span id="ex-size">Cerchio più grande: prezzo più alto</span></div></section>
-      <div class="split gap"><section class="panel"><h2>Guadagno per articolo</h2><div class="chart" id="products"></div></section><section class="panel rank" id="ranks"></section></div>`;
+      <section class="panel gap"><div class="phead"><div><h2 id="ex-title"></h2><p>Clicca una live per aprirla. Spese del mese escluse.</p></div>${seg('mode', 'Dettaglio del grafico', [['resta', 'Quanto resta'], ['confronto', 'Comprato e venduto']], mode)}</div>
+        <div class="chart" id="lives"></div><div class="key" id="ex-key"></div></section>
+      <div class="split gap"><section class="panel" id="bought"></section><section class="panel" id="tops"></section></div>`;
     const river = Charts.flow($('#flow'), eur0, v => { $('#big').textContent = eur(Math.abs(v)); });
-    const drawProducts = Charts.products($('#products'), { eur });
-    const chart = Charts.explode($('#explode'), { eur, eur0, onPick: p => { mode = 'aste'; moveSeg($('#mode'), mode); onPeriod(p); } });
+    const chart = Charts.lives($('#lives'), { eur, eur0, onPick: p => onPeriod(p) });
 
     function drawChart() {
-      const dots = mode === 'aste';
-      $('#ex-title').textContent = dots ? 'Ogni asta, ' + periodName(period).toLowerCase() : 'Quanto è rimasto, live per live';
-      $('#ex-text').textContent = dots ? 'Sopra la linea hai guadagnato, sotto hai perso.' : 'Clicca una live per aprirla nelle sue aste. Spese del mese escluse.';
-      $('#ex-size').hidden = !dots;
-      if (dots) chart.dots(lotsOf(period).filter(l => net(l) !== null).map(l => ({ ...l, net: net(l) })));
-      else {
-        const size = innerWidth < 640 ? 6 : 10, sel = S.lives.findLastIndex(l => within(l, period)), end = sel >= 0 && sel < S.lives.length - size ? Math.max(sel + 1, size) : S.lives.length;
-        chart.bars(S.lives.slice(Math.max(0, end - size), end).map(l => { const t = totals(l); return { id: l, on: within(l, period), label: short(l), value: +t.profit.toFixed(2), n: t.n, under: t.under }; }));
-      }
+      const both = mode === 'confronto', key = (c, n) => `<span><i style="--c:${c}"></i>${n}</span>`;
+      $('#ex-title').textContent = both ? 'Comprato e venduto, live per live' : 'Quanto è rimasto, live per live';
+      $('#ex-key').innerHTML = both ? key(Charts.C.orange, 'Comprato') + key(Charts.C.blue, 'Venduto') : key(Charts.C.blue, 'In guadagno') + key(Charts.C.red, 'In perdita');
+      const size = innerWidth < 640 ? (both ? 4 : 6) : 10, sel = S.lives.findLastIndex(l => within(l, period)), end = sel >= 0 && sel < S.lives.length - size ? Math.max(sel + 1, size) : S.lives.length;
+      chart(S.lives.slice(Math.max(0, end - size), end).map(l => { const t = totals(l); return { id: l, on: within(l, period), label: short(l), value: +t.profit.toFixed(2), cost: t.cost, gross: t.gross, n: t.n }; }), both);
     }
     function draw(wait = 0) {
-      const t = totals(period), lots = lotsOf(period).filter(l => net(l) !== null).sort((a, b) => net(b) - net(a));
+      const t = totals(period), one = kind(period) === 'day', list = buysOf(period);
       $('#lead').textContent = (t.profit < 0 ? 'Hai perso' : 'Ti restano') + (t.miss ? ', per ora' : '');
-      const cents = Math.round(Math.abs(t.profit) / (t.gross || 1) * 100);
-      $('#ratio').textContent = !t.n ? 'Nessuna vendita in questo periodo.' : t.profit < 0 ? `La parte rossa l'hai messa tu: ${cents} centesimi per ogni euro incassato.` : `Sono ${cents} centesimi per ogni euro incassato, prima delle tasse.`;
-      $('#alert').innerHTML = t.miss ? `<p>${t.miss === 1 ? 'Una vendita non ha un costo' : t.miss + ' vendite non hanno un costo'}: la cifra vera è più bassa.</p><button class="btn hot" id="fix">Inserisci i costi</button>` : '';
-      $('#fix')?.addEventListener('click', () => { filter = 'senza'; query = ''; location.hash = 'vendite'; });
+      $('#ratio').textContent = !t.n ? 'Nessuna vendita in questo periodo.' : !t.cost ? 'Prima delle tasse.' : `Hai comprato per ${eur0(t.cost)} e venduto per ${eur0(t.gross)}: ${backOf(t)} Prima delle tasse.`;
+      $('#alert').innerHTML = t.miss ? `<p>${one ? 'Non hai ancora scritto quanto hai speso per questa live' : t.miss === 1 ? 'Per una live non hai scritto quanto hai speso' : `Per ${t.miss} live non hai scritto quanto hai speso`}: la cifra vera è più bassa.</p><button class="btn hot" id="fix">Scrivi quanto hai speso</button>` : '';
+      const go = () => { buyFor = one ? period : S.lives.find(l => within(l, period) && !S.buys.some(b => b.live === l)) || ''; location.hash = 'acquisti'; };
+      $('#fix')?.addEventListener('click', go);
       river.set(t, wait);
-      const by = {};
-      lots.forEach(l => { const p = by[l.name] ??= { name: l.name, value: 0, gross: 0, n: 0 }; p.value += net(l); p.gross += l.price; p.n++; });
-      const all = Object.values(by).sort((a, b) => b.value - a.value);
-      drawProducts(all.length > 10 ? [...all.slice(0, 5), ...all.slice(-5)] : all);
-      const row = l => `<li><span>${esc(l.name)}<small>venduta a ${eur(l.price)}, costata ${eur(costOf(l))}</small></span><strong class="num">${money(net(l))}</strong></li>`;
-      $('#ranks').innerHTML = `<h2>Le aste migliori</h2><ul class="rows">${lots.slice(0, 3).map(row).join('') || '<li class="muted">Nessuna vendita.</li>'}</ul><h2>Le aste peggiori</h2><ul class="rows">${lots.slice(-3).reverse().map(row).join('') || '<li class="muted">Nessuna vendita.</li>'}</ul>`;
+      $('#bought').innerHTML = `<div class="phead"><h2>${one ? 'Comprato per questa live' : 'Comprato nel periodo'}</h2><strong class="num">${eur(t.cost)}</strong></div>
+        ${one ? `<ul class="chips">${list.map(b => `<li>${eur(b.amount)}</li>`).join('') || '<li class="muted">Ancora niente.</li>'}</ul>` : `<ul class="rows">${S.lives.filter(l => within(l, period)).slice(-5).reverse().map(l => `<li><span>${cap(day(l))}</span><strong class="num">${eur(totals(l).cost)}</strong></li>`).join('')}</ul>`}
+        <button class="btn" id="add-buy">Aggiungi acquisto</button><p class="muted next">Già comprato per la prossima live: <b>${eur(sum(pending(), b => b.amount))}</b></p>`;
+      $('#add-buy').onclick = () => { buyFor = one ? period : ''; location.hash = 'acquisti'; };
+      const top = lotsOf(period).sort((a, b) => b.price - a.price).slice(0, 5);
+      $('#tops').innerHTML = `<h2>Le vendite più alte</h2><ul class="rows">${top.map(l => `<li><span>${esc(l.name)}<small>asta ${l.n}, ${esc(l.buyer)}${one ? '' : ', ' + short(l.live)}</small></span><strong class="num">${eur(l.price)}</strong></li>`).join('') || '<li class="muted">Nessuna vendita.</li>'}</ul>`;
       drawChart();
     }
     wireSeg('mode', v => { mode = v; drawChart(); });
@@ -302,70 +288,56 @@
     wireSync();
     draw(delay);
     $('#simulate').onclick = () => {
-      const d = new Date(last() + 'T12:00Z');
-      d.setUTCDate(d.getUTCDate() + 7);
-      const iso = d.toISOString().slice(0, 10), left = Object.fromEntries(S.stock.map(i => [i.id, remaining(i)]));
-      const lots = Demo.makeLots(iso, 48, 1.06, 9000 + S.lives.length * 53, 2).filter(l => l.item === null || (left[l.item] > 0 && left[l.item]--));
+      const iso = addDays(last(), 7), lots = Demo.makeLots(iso, 56, 1.06, 9000 + S.lives.length * 53);
+      // Quello che era "per la prossima live" passa a questa. Se e' poco, la demo aggiunge qualche lotto.
+      const extra = sum(pending(), b => b.amount) < 300 ? [75, 100, 120, 160] : [];
+      S.buys.push(...extra.map((amount, i) => ({ id: `b${iso}-${i}`, amount, note: '', live: null })));
+      pending().forEach(b => { b.live = iso; });
       S.lives.push(iso);
       S.lots.push(...lots);
       save();
-      mode = 'live';
-      moveSeg($('#mode'), mode);
       onPeriod(iso);
-      toast(`Nuova live: ${lots.length} vendite simulate, 2 senza costo`);
+      toast(`Nuova live: ${lots.length} vendite, ${eur0(totals(iso).cost)} di acquisti`);
     };
     leave = () => river.destroy();
   }
 
   /* Server simulato. Nella versione vera e' una chiamata tipo
-     GET /api/vendite?da=&a=&filtro=&cerca=&cursore=&limite=
-     Filtro, ricerca, conteggi e somme si calcolano sul database: il browser riceve solo una pagina alla volta. */
+     GET /api/vendite?da=&a=&ordine=&cerca=&cursore=&limite=
+     Ricerca, ordine e somme si calcolano sul database: il browser riceve solo una pagina alla volta. */
   const Server = {
-    async sales({ period: p, filter: f, q, cursor = 0, limit = 24 }) {
+    async sales({ period: p, sort: o, q, cursor = 0, limit = 24 }) {
       await new Promise(r => setTimeout(r, 260 + Math.random() * 200));
       const text = q.trim().toLowerCase();
-      const found = lotsOf(p).filter(l => (l.name + ' ' + l.buyer).toLowerCase().includes(text)).sort((a, b) => b.live.localeCompare(a.live) || a.n - b.n);
-      const all = found.filter(FILTERS[f][1]), known = all.filter(l => net(l) !== null);
-      return {
-        items: all.slice(cursor, cursor + limit), next: cursor + limit < all.length ? cursor + limit : null, total: all.length,
-        counts: Object.fromEntries(Object.entries(FILTERS).map(([k, [, test]]) => [k, found.filter(test).length])),
-        gross: sum(all, l => l.price), net: sum(known, net), missing: all.length - known.length
-      };
+      const all = lotsOf(p).filter(l => (l.name + ' ' + l.buyer).toLowerCase().includes(text)).sort(o === 'alte' ? (a, b) => b.price - a.price : (a, b) => b.live.localeCompare(a.live) || a.n - b.n);
+      return { items: all.slice(cursor, cursor + limit), next: cursor + limit < all.length ? cursor + limit : null, total: all.length, gross: sum(all, l => l.price), fee: sum(all, feeOf) };
     }
   };
 
   /* Vendite: schede o elenco, caricate a pagine mentre si scorre */
   function viewSales() {
-    main.innerHTML = head('Vendite', 'Prezzo e commissioni arrivano da TikTok, il costo dal tuo magazzino.', livePicker() + syncButton()) + `
-      <div class="tools"><input id="q" type="search" placeholder="Cerca carta o acquirente" aria-label="Cerca carta o acquirente" value="${esc(query)}">
-        ${seg('filter', 'Filtra le vendite', Object.entries(FILTERS).map(([k, [n]]) => [k, `${n}<em></em>`]), filter)}</div>
+    main.innerHTML = head('Vendite', 'Ogni asta vinta è un ordine TikTok Shop: arriva da sola, con la sua commissione.', livePicker() + syncButton()) + `
+      <div class="tools"><input id="q" type="search" placeholder="Cerca titolo o acquirente" aria-label="Cerca titolo o acquirente" value="${esc(query)}">
+        ${seg('sort', 'Ordine', [['asta', 'In ordine di asta'], ['alte', 'Prezzo più alto']], sort)}</div>
       <div class="sumbar"><p class="sumline" id="sumline" aria-live="polite"></p>${seg('layout', 'Aspetto', [['schede', 'Schede'], ['elenco', 'Elenco']], layout)}</div>
-      <div class="key" id="sales-key"><span><i style="--c:var(--orange)"></i>Merce</span><span><i style="--c:var(--sky)"></i>Commissione</span><span><i style="--c:var(--gold)"></i>Spedizione</span><span><i style="--c:var(--blue)"></i>Ti resta</span></div>
       <div id="rows"></div><div id="more" class="more" role="status"></div>`;
     const rows = $('#rows'), more = $('#more');
     let ticket = 0, next = null, busy = false, group = '', seen = 0;
 
-    const form = l => `<form class="cost-form" data-id="${l.id}"><input inputmode="decimal" required placeholder="0,00" aria-label="Costo di ${esc(l.name)}"><button class="btn">Salva costo</button></form>`;
-    const card = l => {
-      const c = costOf(l), n = net(l), out = (c ?? 0) + feeOf(l) + l.ship, full = Math.max(l.price, out), w = v => Math.max(0, v) / full * 100 + '%';
-      return `<article class="sale" data-sale="${l.id}"><header><h3>${esc(l.name)}<small>asta ${l.n}, ${esc(l.buyer)}</small></h3><strong class="${n !== null && n < 0 ? 'loss' : ''}">${n === null ? 'Manca il costo' : eur(n)}</strong></header>
-        <div class="mix" aria-hidden="true">${c === null ? '' : `<i style="width:${w(c)};--c:var(--orange)"></i>`}<i style="width:${w(feeOf(l))};--c:var(--sky)"></i><i style="width:${w(l.ship)};--c:var(--gold)"></i>${n > 0 ? `<i style="width:${w(n)};--c:var(--blue)"></i>` : ''}${n !== null && n < 0 ? `<b style="left:${w(l.price)}"></b>` : ''}</div>
-        <dl><div><dt>Venduta</dt><dd>${eur(l.price)}</dd></div><div><dt>Merce</dt><dd>${c === null ? 'da inserire' : eur(c)}</dd></div><div><dt>Commiss.</dt><dd>${eur(feeOf(l))}</dd></div><div><dt>Spediz.</dt><dd>${eur(l.ship)}</dd></div></dl>${c === null ? form(l) : ''}</article>`;
-    };
-    const line = l => {
-      const c = costOf(l);
-      return `<tr data-sale="${l.id}"><td>${esc(l.name)}<small>asta ${l.n}, ${esc(l.buyer)}</small></td><td class="num">${eur(l.price)}</td><td class="num hide-s">${eur(-feeOf(l))}</td><td class="num hide-s">${eur(-l.ship)}</td>
-        ${c === null ? `<td colspan="2">${form(l)}</td>` : `<td class="num hide-s">${eur(-c)}</td><td class="num"><strong>${money(net(l))}</strong></td>`}</tr>`;
-    };
+    const about = l => `asta ${l.n}, ${esc(l.buyer)}${sort === 'alte' ? ', ' + short(l.live) : ''}`;
+    const card = l => `<article class="sale"><header><h3>${esc(l.name)}<small>${about(l)}</small></h3><strong>${eur(l.price)}</strong></header>
+        <dl><div><dt>Commissione</dt><dd>${eur(feeOf(l))}</dd></div><div><dt>Ti arrivano</dt><dd>${eur(l.price - feeOf(l))}</dd></div></dl></article>`;
+    const line = l => `<tr><td>${esc(l.name)}<small>${about(l)}</small></td><td class="num">${eur(l.price)}</td><td class="num hide-s">${eur(-feeOf(l))}</td><td class="num"><strong>${eur(l.price - feeOf(l))}</strong></td></tr>`;
     const ghost = n => `<div class="sales-grid ghosts" aria-hidden="true">${'<div class="sale ghost"></div>'.repeat(n)}</div>`;
 
     function append(items) {
       const fresh = [];
       for (const l of items) {
-        if (l.live !== group) {
-          group = l.live;
-          const title = `<h2 class="day-title">${cap(day(l.live, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
-          rows.insertAdjacentHTML('beforeend', title + (layout === 'schede' ? '<div class="sales-grid"></div>' : '<div class="panel"><table class="sales"><thead><tr><th>Vendita</th><th class="num">Prezzo</th><th class="num hide-s">Commissione</th><th class="num hide-s">Spedizione</th><th class="num hide-s">Costo</th><th class="num">Resta</th></tr></thead><tbody></tbody></table></div>'));
+        const g = sort === 'alte' ? 'alte' : l.live;
+        if (g !== group) {
+          group = g;
+          const title = `<h2 class="day-title">${sort === 'alte' ? 'Dalla più alta' : cap(day(l.live, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
+          rows.insertAdjacentHTML('beforeend', title + (layout === 'schede' ? '<div class="sales-grid"></div>' : '<div class="panel"><table class="sales"><thead><tr><th>Vendita</th><th class="num">Prezzo</th><th class="num hide-s">Commissione</th><th class="num">Ti arrivano</th></tr></thead><tbody></tbody></table></div>'));
         }
         const box = layout === 'schede' ? rows.lastElementChild : $('tbody', rows.lastElementChild);
         box.insertAdjacentHTML('beforeend', layout === 'schede' ? card(l) : line(l));
@@ -373,102 +345,71 @@
       }
       if (motion() && fresh.length) gsap.from(fresh, { opacity: 0, y: 16, duration: .5, ease: 'expo.out', stagger: .015, clearProps: 'all' });
     }
-    function meta(r) {
-      $$('#filter button').forEach(b => { $('em', b).textContent = r.counts[b.dataset.v]; });
-      slide($('#filter'), $('#filter [aria-pressed=true]'));
-      $('#sumline').innerHTML = !r.total ? '' : `<strong>${r.total}</strong> ${r.total === 1 ? 'vendita' : 'vendite'}, incassati <strong>${eur(r.gross)}</strong>` + (r.missing === r.total ? '' : `, ${r.net < 0 ? 'persi' : 'restano'} <strong>${eur(Math.abs(r.net))}</strong>`) + (r.missing ? ` (${r.missing} senza costo)` : '');
-    }
     async function load(reset = false) {
       if (busy && !reset) return;
       const mine = reset ? ++ticket : ticket;
       busy = true;
       if (reset) { rows.classList.add('stale'); next = null; if (!rows.children.length) rows.innerHTML = ghost(9); } else more.innerHTML = ghost(3);
-      const r = await Server.sales({ period, filter, q: query, cursor: reset ? 0 : next });
+      const r = await Server.sales({ period, sort, q: query, cursor: reset ? 0 : next });
       if (mine !== ticket || !rows.isConnected) return; // e' gia' partita una ricerca piu' recente
       if (reset) { rows.innerHTML = ''; rows.classList.remove('stale'); group = ''; seen = 0; }
-      meta(r);
+      $('#sumline').innerHTML = !r.total ? '' : `<strong>${r.total}</strong> ${r.total === 1 ? 'vendita' : 'vendite'}, incassati <strong>${eur(r.gross)}</strong>, tolte le commissioni <strong>${eur(r.gross - r.fee)}</strong>`;
       append(r.items);
       seen += r.items.length;
       next = r.next;
       busy = false;
-      if (!r.total) rows.innerHTML = `<p class="empty">${filter === 'senza' && !query ? 'Tutte le vendite di questo periodo hanno un costo.' : 'Nessuna vendita trovata. Prova un altro periodo o togli i filtri.'}</p>`;
+      if (!r.total) rows.innerHTML = '<p class="empty">Nessuna vendita trovata. Prova un altro periodo o un\'altra parola.</p>';
       more.textContent = next === null ? (r.total > 24 ? `Hai visto tutte le ${r.total} vendite` : '') : `${seen} di ${r.total}`;
       eye.unobserve(more); // riparte da capo: senza, uno scorrimento durante il caricamento andrebbe perso
       if (next !== null) eye.observe(more);
     }
     const eye = new IntersectionObserver(e => { if (e[0].isIntersecting && next !== null) load(); }, { rootMargin: '500px' });
 
-    rows.onsubmit = async e => {
-      e.preventDefault();
-      const f = e.target, v = parse($('input', f).value);
-      if (!(v >= 0)) return toast('Scrivi un importo, per esempio 12,50');
-      const l = S.lots.find(x => x.id === f.dataset.id), old = f.closest('[data-sale]'), after = $$('.cost-form', rows), i = after.indexOf(f);
-      l.cost = v;
-      save();
-      if (filter === 'senza') old.remove(); else old.outerHTML = layout === 'schede' ? card(l) : line(l);
-      toast(`Costo salvato: su questa vendita ${net(l) < 0 ? 'perdi' : 'ti restano'} ${eur(Math.abs(net(l)))}`);
-      $('input', after[i + 1] || document.createElement('i'))?.focus();
-      if (filter === 'senza' && !$('[data-sale]', rows)) return load(true);
-      const mine = ticket, r = await Server.sales({ period, filter, q: query, limit: 0 });
-      if (mine === ticket && rows.isConnected) meta(r);
-    };
     let wait;
     $('#q').oninput = e => { query = e.target.value; clearTimeout(wait); wait = setTimeout(() => load(true), 250); };
-    wireSeg('filter', v => { filter = v; load(true); });
-    const look = () => { $('#sales-key').hidden = layout !== 'schede'; };
-    wireSeg('layout', v => { layout = v; look(); rows.innerHTML = ''; load(true); });
+    wireSeg('sort', v => { sort = v; load(true); });
+    wireSeg('layout', v => { layout = v; rows.innerHTML = ''; load(true); });
     wirePicker(() => load(true));
     wireSync();
-    look();
     load(true);
     leave = () => { ticket++; eye.disconnect(); clearTimeout(wait); };
   }
 
-  /* Magazzino */
-  function viewStock() {
-    Charts.clear();
-    const items = S.stock.map(i => ({ ...i, left: remaining(i), u: unit(i) }));
-    main.innerHTML = head('Magazzino', 'Ogni acquisto diventa un costo per pezzo, usato per calcolare l\'utile.', '<button class="btn" id="xls">Importa da Excel</button><button class="btn pri" id="add">Carica merce</button>') + `
-      <section class="panel"><dl class="stats"><div><dt>Capitale fermo</dt><dd>${eur(sum(items, i => i.left * i.u))}</dd></div><div><dt>Pezzi disponibili</dt><dd>${sum(items, i => i.left)}</dd></div></dl>
-        <div class="chart" id="treemap"></div><div class="key">${Object.entries(Charts.TYPES).map(([n, [c]]) => `<span><i style="--c:${c}"></i>${n}</span>`).join('')}<span>Riquadro più grande: più soldi fermi</span></div></section>
-      <section class="panel gap"><div class="scroll"><table><thead><tr><th>Articolo</th><th class="num hide-s">Comprati</th><th class="num">Rimasti</th><th class="num">Costo al pezzo</th><th class="num hide-s">Valore</th></tr></thead>
-        <tbody>${items.map(i => `<tr data-row="${i.id}"><td>${esc(i.name)}<small>${esc(i.type)}, ${short(i.date)}</small></td><td class="num hide-s">${i.qty}</td><td class="num">${i.left}</td><td class="num">${eur(i.u)}</td><td class="num hide-s">${eur(i.left * i.u)}</td></tr>`).join('')}</tbody></table></div></section>`;
-    Charts.stock($('#treemap'), items, { eur });
-    const insert = arr => {
-      S.stock.unshift(...arr);
+  /* Acquisti: solo importi, senza nomi. "35 + 50 + 75" o "35 50 75" valgono tre lotti. */
+  const amounts = s => { const a = s.trim().split(/[+;\s]+/).filter(Boolean).map(parse); return a.length && a.every(n => n > 0) ? a : null; };
+  function viewBuys(openId) {
+    const groups = [['', 'Per la prossima live'], ...[...S.lives].reverse().map(l => [l, cap(day(l, { weekday: 'long', day: 'numeric', month: 'long' }))])];
+    const mine = id => S.buys.filter(b => (b.live || '') === id);
+    if (openId === undefined) openId = buyFor;
+    main.innerHTML = head('Acquisti', 'Scrivi solo quanto hai speso. Niente nomi, niente magazzino da scaricare.') + `
+      <section class="panel"><form id="calc" class="calc" autocomplete="off">
+        <label class="field">Quanto hai speso?<input id="amounts" inputmode="text" placeholder="35 + 50 + 75 + 100" aria-describedby="calc-out"></label>
+        <label class="field">Per quale live<select id="for">${groups.map(([id, n]) => `<option value="${id}" ${id === buyFor ? 'selected' : ''}>${id ? n : 'La prossima'}</option>`).join('')}</select></label>
+        <label class="field">Nota, se vuoi<input id="note" maxlength="60" placeholder="Es. preso in fiera"></label>
+        <button class="btn pri">Aggiungi</button><p id="calc-out" class="calc-out" aria-live="polite"></p></form></section>
+      <section class="panel gap buys"><div class="buy-head" aria-hidden="true"><span>Live</span><span class="num">Comprato</span><span class="num">Venduto</span><span class="num hide-s">Resta</span></div>
+        ${groups.map(([id, n]) => {
+          const list = mine(id), t = id ? totals(id) : null, tot = sum(list, b => b.amount);
+          return `<details data-live="${id}" ${id === openId ? 'open' : ''}><summary><span>${n}<small>${list.length ? list.length + (list.length === 1 ? ' lotto' : ' lotti') : 'niente di scritto'}</small></span><span class="num" data-l="Comprato">${eur(tot)}</span><span class="num" data-l="Venduto">${t ? eur(t.gross) : ''}</span><strong class="num hide-s">${t ? money(t.profit) : ''}</strong></summary>
+            <ul class="rows">${list.map(b => `<li><span class="num">${eur(b.amount)}${b.note ? `<small>${esc(b.note)}</small>` : ''}</span><button class="link" data-del="${b.id}" aria-label="Rimuovi ${eur(b.amount)}">Rimuovi</button></li>`).join('') || '<li class="muted">Scrivi qui sopra quanto hai speso.</li>'}</ul></details>`;
+        }).join('')}</section>`;
+    const f = $('#calc'), field = $('#amounts'), out = $('#calc-out');
+    const hint = () => { const a = amounts(field.value); out.innerHTML = a ? `${a.length === 1 ? '1 lotto' : a.length + ' lotti'}, totale <b>${eur(sum(a, n => n))}</b>` : 'Uno alla volta o tutti insieme, separati da + o da uno spazio.'; };
+    field.oninput = hint;
+    hint();
+    $('#for').onchange = e => { buyFor = e.target.value; };
+    f.onsubmit = e => {
+      e.preventDefault();
+      const a = amounts(field.value);
+      if (!a) { field.focus(); return toast('Scrivi solo importi, per esempio 35 + 50 + 75'); }
+      const note = $('#note').value.trim(), id = Date.now();
+      S.buys.push(...a.map((amount, i) => ({ id: `n${id}-${i}`, amount, note, live: buyFor || null })));
       save();
-      dlg.close();
-      viewStock();
-      if (motion()) gsap.from(arr.map(a => $(`[data-row="${a.id}"]`)), { opacity: 0, y: -14, duration: .55, ease: 'expo.out', stagger: .06, clearProps: 'all' });
+      viewBuys(buyFor);
+      toast(`Aggiunti ${eur(sum(a, n => n))}`);
+      $('#amounts').focus({ preventScroll: true });
     };
-    $('#add').onclick = () => {
-      open(`<h2 id="dlg-title">Carica merce</h2><form class="form">
-        <label class="field">Cosa hai comprato<input name="name" required maxlength="80" placeholder="Es. Lotto 80 carte rare"></label>
-        <label class="field">Tipo<select name="type"><option>Lotto</option><option>Sigillato</option><option>Singola</option></select></label>
-        <div class="two"><label class="field">Pezzi<input name="qty" type="number" min="1" step="1" required value="1"></label><label class="field">Spesa totale<input name="total" inputmode="decimal" required placeholder="0,00"></label></div>
-        <div class="unit"><span>Costo al pezzo</span><output>${eur(0)}</output></div>
-        <div class="actions"><button type="button" class="btn" data-close>Annulla</button><button class="btn pri">Carica merce</button></div></form>`);
-      const f = $('form', dlg), read = () => [parseInt(f.elements.qty.value, 10), parse(f.elements.total.value)];
-      f.oninput = () => { const [q, t] = read(); $('output', f).textContent = eur(q > 0 && t >= 0 ? t / q : 0); };
-      f.onsubmit = e => {
-        e.preventDefault();
-        const [q, t] = read();
-        if (!(t >= 0)) return toast('Scrivi la spesa totale, per esempio 120,00');
-        insert([{ id: 'n' + Date.now(), name: f.elements.name.value.trim() || 'Senza nome', type: f.elements.type.value, qty: q, total: t, date: today() }]);
-        toast('Merce caricata');
-      };
-    };
-    $('#xls').onclick = () => {
-      const ex = [['Bustine edizione speciale', 'Sigillato', 36, 151.2], ['Lotto carte allenatore', 'Lotto', 90, 63], ['Mew ex, full art', 'Singola', 1, 27]];
-      open(`<h2 id="dlg-title">Importa da Excel</h2><p class="muted" style="margin-top:8px">Nella demo usiamo un file di esempio. Nella versione vera carichi il tuo e abbini le colonne una volta sola.</p>
-        <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Articolo</th><th class="num">Pezzi</th><th class="num">Spesa</th></tr></thead><tbody>${ex.map(r => `<tr><td>${r[0]}<small>${r[1]}</small></td><td class="num">${r[2]}</td><td class="num">${eur(r[3])}</td></tr>`).join('')}</tbody></table></div>
-        <form class="form"><div class="actions"><button type="button" class="btn" data-close>Annulla</button><button class="btn pri">Importa 3 articoli</button></div></form>`);
-      $('form', dlg).onsubmit = e => {
-        e.preventDefault();
-        insert(ex.map((r, k) => ({ id: 'x' + Date.now() + k, name: r[0], type: r[1], qty: r[2], total: r[3], date: today() })));
-        toast('3 articoli importati');
-      };
-    };
+    $$('[data-del]').forEach(b => { b.onclick = () => { const x = S.buys.find(y => y.id === b.dataset.del); S.buys = S.buys.filter(y => y !== x); save(); viewBuys(x.live || ''); $(`details[open] summary`)?.focus({ preventScroll: true }); toast(`Tolti ${eur(x.amount)}`); }; });
   }
 
   /* Spese */
@@ -508,12 +449,12 @@
       ${seg('months', 'Mese', months().slice(0, 4).reverse().map(m => [m, cap(day(m + '-01', { month: 'long' }))]), reportMonth)}<div id="rep" class="gap"></div>`;
     const draw = () => {
       const m = reportMonth, t = totals(m);
-      const rows = [['Incassato', t.gross], ['Commissioni TikTok', -t.fee], ['Spedizioni', -t.ship], ['Costo della merce', -t.cost], ['Spese del mese', -t.exp]];
+      const rows = [['Incassato', t.gross], ['Commissioni TikTok', -t.fee], ['Acquisti di merce', -t.cost], ['Spese del mese', -t.exp]];
       $('#rep').innerHTML = `<section class="panel"><h2>${cap(month(m))}</h2><table style="margin-top:12px"><tbody><tr><td>Vendite</td><td class="num">${t.n}</td></tr>${rows.map(([n, v]) => `<tr><td>${n}</td><td class="num">${eur(v)}</td></tr>`).join('')}
         <tr><td><strong>Utile prima delle tasse</strong></td><td class="num"><strong>${money(t.profit)}</strong></td></tr></tbody></table>
-        ${t.miss ? `<p class="muted" style="margin-top:16px">Provvisorio, vendite senza costo: ${t.miss}.</p>` : ''}</section>
-        <section class="panel gap"><h2>Le live del mese</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Live</th><th class="num hide-s">Vendite</th><th class="num">Incassato</th><th class="num">Resta</th></tr></thead>
-        <tbody>${S.lives.filter(l => l.startsWith(m)).map(l => { const x = totals(l); return `<tr><td>Venerdì ${day(l, { day: 'numeric' })}</td><td class="num hide-s">${x.n}</td><td class="num">${eur(x.gross)}</td><td class="num">${money(x.profit)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+        ${t.miss ? `<p class="muted" style="margin-top:16px">Provvisorio: ${t.miss === 1 ? 'per una live non hai' : `per ${t.miss} live non hai`} scritto quanto hai speso.</p>` : ''}</section>
+        <section class="panel gap"><h2>Le live del mese</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Live</th><th class="num hide-s">Vendite</th><th class="num hide-s">Comprato</th><th class="num">Venduto</th><th class="num">Resta</th></tr></thead>
+        <tbody>${S.lives.filter(l => l.startsWith(m)).map(l => { const x = totals(l); return `<tr><td>${cap(day(l, { weekday: 'long', day: 'numeric' }))}</td><td class="num hide-s">${x.n}</td><td class="num hide-s">${eur(x.cost)}</td><td class="num">${eur(x.gross)}</td><td class="num">${money(x.profit)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
     };
     draw();
     wireSeg('months', v => { reportMonth = v; draw(); if (motion()) gsap.from('#rep', { opacity: .2, y: 8, duration: .4, ease: 'expo.out', clearProps: 'all' }); });
@@ -521,9 +462,9 @@
     $('#csv').onclick = () => {
       const n = v => v === null ? '' : v.toFixed(2).replace('.', ',');
       const q = s => `"${String(s).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-      const lines = lotsOf(reportMonth).map(l => [l.live, l.n, q(l.name), n(l.price), n(feeOf(l)), n(l.ship), n(costOf(l)), n(net(l))].join(';'));
+      const lines = [...lotsOf(reportMonth).map(l => ['Vendita', l.live, q(l.name), n(l.price), n(-feeOf(l))]), ...buysOf(reportMonth).map(b => ['Acquisto', b.live, q(b.note || 'Lotto'), n(-b.amount), ''])].map(r => r.join(';'));
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\ufeff' + ['Data;Asta;Articolo;Prezzo;Commissione;Spedizione;Costo;Resta', ...lines].join('\r\n')], { type: 'text/csv' }));
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + ['Tipo;Live;Voce;Importo;Commissione', ...lines].join('\r\n')], { type: 'text/csv' }));
       a.download = `report-${reportMonth}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -531,36 +472,26 @@
     };
   }
 
-  /* Dati e accessi */
+  /* Dati */
   function viewSettings() {
     const src = [
       ['tiktok', 'Collegamento a TikTok Shop', 'Vendite e commissioni si aggiornano da sole. Richiede l\'autorizzazione di TikTok.'],
       ['file', 'File esportato da Seller Center', 'Carichi il file dopo la live. Il resto funziona allo stesso modo.']
     ];
-    main.innerHTML = head('Dati e accessi', 'Da dove arrivano le vendite e chi può vedere i conti.') + `
+    main.innerHTML = head('Dati', 'Da dove arrivano le vendite e come si aggiornano.') + `
       <div class="cols"><section class="panel"><h2>Origine delle vendite</h2>
         <form id="src" style="margin-top:8px">${src.map(([v, n, d]) => `<label class="opt"><input type="radio" name="s" value="${v}" ${S.source === v ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}</form>
         <h2 class="gap">Chi mette cosa</h2><ul class="rows">
-          <li><span>Prezzo, ordine e acquirente<small>di ogni vendita</small></span><span>Da TikTok</span></li>
+          <li><span>Prezzo, ordine e acquirente<small>ogni asta vinta è un ordine TikTok Shop</small></span><span>Da TikTok</span></li>
           <li><span>Commissioni e trattenute<small>l'importo vero di ogni ordine, stimato finché TikTok non lo paga</small></span><span>Da TikTok</span></li>
-          <li><span>Costo della merce<small>dal carico in magazzino</small></span><span>Tu</span></li>
+          <li><span>Spedizione<small>la paga l'acquirente, la gestisce TikTok</small></span><span>Fuori dal conto</span></li>
+          <li><span>Acquisti di merce<small>solo il totale speso per ogni live</small></span><span>Tu</span></li>
           <li><span>Spese extra<small>materiale, abbonamenti, attrezzatura</small></span><span>Tu</span></li></ul></section>
-      <div><section class="panel"><h2>Aggiornamento</h2><ul class="rows">
+      <section class="panel"><h2>Aggiornamento</h2><ul class="rows">
           <li><span>Automatico<small>anche quando non sei collegato</small></span><span>Ogni 15 minuti</span></li>
-          <li><span>A mano, con Aggiorna<small>vale per tutti i collaboratori insieme</small></span><span>Ogni 2 minuti</span></li>
-          <li><span>Se TikTok chiede di rallentare<small>i dati già scaricati restano visibili</small></span><span>Aspettiamo noi</span></li></ul></section>
-      <section class="panel gap"><h2>Persone</h2><ul class="rows">${S.people.map(p => `<li><span>${esc(p.name)}<small>${p.role === 'Titolare' ? 'Vede e modifica tutto' : 'Carica merce, non vede gli utili'}</small></span><span>${p.role}</span></li>`).join('')}</ul>
-        <form id="ppl" class="form"><label class="field">Nome del collaboratore<input name="name" required maxlength="40"></label><button class="btn">Aggiungi collaboratore</button></form></section></div></div>`;
+          <li><span>A mano, con Aggiorna<small>quando vuoi dati freschi</small></span><span>Ogni 2 minuti</span></li>
+          <li><span>Se TikTok chiede di rallentare<small>i dati già scaricati restano visibili</small></span><span>Aspettiamo noi</span></li></ul></section></div>`;
     $('#src').onchange = e => { S.source = e.target.value; save(); toast('Origine aggiornata'); };
-    $('#ppl').onsubmit = e => {
-      e.preventDefault();
-      const n = e.target.elements.name.value.trim();
-      if (!n) return;
-      S.people.push({ name: n, role: 'Collaboratore' });
-      save();
-      viewSettings();
-      toast('Collaboratore aggiunto');
-    };
   }
 
   /* Finestre e avvisi */
@@ -597,8 +528,8 @@
   const SPOTS = [[-246, 44, -15, 'var(--gold)'], [250, 52, 14, 'var(--orange)'], [-88, -34, -5, 'oklch(0.86 0.05 250)'], [82, -10, 5, '#fff']];
   let parallax = null;
   function showLogin() {
-    const top = lotsOf(last()).filter(l => net(l) > 0).sort((a, b) => net(b) - net(a)).filter((l, i, a) => a.findIndex(x => x.name === l.name) === i).slice(0, 4).reverse();
-    $('#deck').innerHTML = top.map((l, i) => `<div class="tcard" style="--c:${SPOTS[i][3]}"><span>${esc(l.name)}</span><div><b>${eur(l.price)}</b><small>partita da 1 €, restano ${eur(net(l))}</small></div></div>`).join('');
+    const top = lotsOf(last()).sort((a, b) => b.price - a.price).filter((l, i, a) => a.findIndex(x => x.name === l.name) === i).slice(0, 4).reverse();
+    $('#deck').innerHTML = top.map((l, i) => `<div class="tcard" style="--c:${SPOTS[i][3]}"><span>${esc(l.name)}</span><div><b>${eur(l.price)}</b><small>partita da 1 €</small></div></div>`).join('');
     login.hidden = false;
     login.style.clipPath = '';
     app.inert = true;
@@ -655,7 +586,7 @@
   const realign = () => { moveNav(); $$('.seg').forEach(b => slide(b, $('[aria-pressed=true]', b))); };
   addEventListener('resize', realign);
   document.fonts?.ready.then(realign);
-  $('#reset').onclick = () => { S = Demo.reset(); period = last(); filter = 'tutte'; query = ''; mode = 'live'; render(); toast('Demo ripristinata'); };
+  $('#reset').onclick = () => { S = Demo.reset(); period = last(); sort = 'asta'; query = ''; mode = 'resta'; buyFor = ''; render(); toast('Demo ripristinata'); };
   let inside = false;
   try { inside = sessionStorage.getItem('fedeguyc-in') === '1'; } catch (e) { /* si parte dall'accesso */ }
   render();
